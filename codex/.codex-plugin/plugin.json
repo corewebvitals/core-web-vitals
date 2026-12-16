@@ -1,0 +1,22 @@
+{
+  "name": "core-web-vitals",
+  "version": "3.2.0",
+  "description": "Core Web Vitals by CoreDash: measure what visitors get, find the cause of slow LCP, INP and CLS in a real Chrome, fix it and prove each fix.",
+  "author": {
+    "name": "CoreDash",
+    "url": "https://coredash.app"
+  },
+  "homepage": "https://github.com/corewebvitals/core-web-vitals",
+  "repository": "https://github.com/corewebvitals/core-web-vitals",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Core Web Vitals by CoreDash",
+    "shortDescription": "Find and fix slow LCP/INP/CLS",
+    "longDescription": "Make a site faster the way a performance consultant does: measure what visitors get, find the cause of slow LCP, INP and CLS in a real browser, put the whole page in order, fix it and prove each fix.",
+    "developerName": "CoreDash",
+    "category": "Developer Tools",
+    "websiteURL": "https://coredash.app",
+    "privacyPolicyURL": "https://www.coredash.app/privacy"
+  }
+}

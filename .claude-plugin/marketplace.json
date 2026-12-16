@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "coredash",
+  "description": "Core Web Vitals by CoreDash",
+  "owner": {
+    "name": "CoreDash",
+    "url": "https://coredash.app"
+  },
+  "plugins": [
+    {
+      "name": "core-web-vitals",
+      "description": "Core Web Vitals by CoreDash: measure, find the cause of slow LCP, INP and CLS in a real Chrome, fix it and prove each fix.",
+      "version": "3.2.0",
+      "source": "./",
+      "category": "development",
+      "homepage": "https://github.com/corewebvitals/core-web-vitals"
+    }
+  ]
+}

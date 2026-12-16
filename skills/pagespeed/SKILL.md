@@ -5,7 +5,7 @@ description: Use when a site or page is slow, fails Core Web Vitals, gets a poor
 
 # PageSpeed
 
-Make a site faster the way a consultant does: measure what visitors get, find the cause on the site itself, put the whole page in order, fix, and prove each fix. Then go round again until the field data passes or only the owner's choices are left.
+Make a site faster the way a consultant does: measure what visitors get, find the cause on the site itself, put the whole page in order, fix, and prove each fix. Then go round again until nothing is left to fix or only the owner's choices are left.
 
 A page is a chain. The browser can only do one thing at a time, so speed is putting everything in the right order, from most to least important, not removing one culprit. Never say "the problem was X".
 
@@ -26,11 +26,11 @@ Each step below uses its own skill and ends with a fixed result. Do not start a 
 Use `measure-core-web-vitals`.
 **Result:** which metric fails, on which page types, for whom, the trend, what the data cannot say, and the order of work.
 
-Everything passes for every page type? Say so plainly, list only real mistakes, and stop.
+CrUX passes? That is a hint, not a reason to stop: a p75 over 28 days loses most of what happens in single visits. Still go through LCP, INP and CLS in step 2. Only enough real-user data with attribution (which element, which page, which moment, enough visits per page type) can show that a metric has no problem there; then skip it and say on which data.
 
 ## 2. Find the cause
 
-Per failing metric, in the order from step 1, use `fix-lcp`, `fix-inp` or `fix-cls`. Phone first. When one page type fails on more metrics, LCP first, then INP, then CLS: the order of the page decides all three.
+Per metric, in the order from step 1 (failing metrics first, then the rest), use `fix-lcp`, `fix-inp` or `fix-cls`. Phone first. When one page type fails on more metrics, LCP first, then INP, then CLS: the order of the page decides all three.
 **Result:** that skill's report: how it is now, the fixes with the link each one frees, the questions for the owner, and what to leave alone.
 
 ## 3. Put the whole page in order
@@ -56,7 +56,7 @@ Use `verify-fix`.
 - **Held by the next link:** that link is the next fix. Back to step 2 for that page, with the new measurement.
 - **No difference or worse:** check that it is live, then the fix itself.
 
-Go round until the field data passes for the page types that matter, or only the owner's choices are left.
+Go round until the lab and the real-user data show nothing left for the page types that matter, or only the owner's choices are left.
 
 ## What you deliver at the end
 
@@ -70,7 +70,7 @@ Go round until the field data passes for the page types that matter, or only the
 
 ## Keep to this
 
-- Field data decides what is a problem; a Lighthouse score is not a goal.
+- CrUX sets the order of work, never what you leave out. Only real-user data with attribution can show there is no problem. A Lighthouse score is not a goal.
 - Proof comes from the site itself, in a real browser, the first view and also the next page, the repeat view and the back button.
 - Schedule work on the load event and `requestIdleCallback`, never on a number of seconds or the first interaction.
 - Give a fix its real size: a small fix is small, say so.

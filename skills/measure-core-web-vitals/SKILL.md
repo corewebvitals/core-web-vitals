@@ -5,7 +5,7 @@ description: Use when someone asks how fast a site or page really is, whether it
 
 # Measure Core Web Vitals
 
-Field data first: what real visitors get decides what is a problem. A lab run can show why something is slow, but not whether visitors notice it, on which pages, or how often. So this step answers four questions before anyone opens a file: which metric fails, on which pages, for whom, and what the data cannot say.
+Field data first: what real visitors get sets the order of work. CrUX (a p75 over 28 days) is a hint: passing CrUX never means a metric has no problem. Only real-user data with attribution can show that. A lab run can show why something is slow, but not whether visitors notice it, on which pages, or how often. So this step answers four questions before anyone opens a file: which metric fails, on which pages, for whom, and what the data cannot say.
 
 ## Where the data comes from, best first
 
@@ -50,6 +50,6 @@ Then the order of work: which metric on which page type first. Poor before needs
 
 ## Keep to this
 
-- Field data decides what is a problem. A Lighthouse score is not field data and is not a goal.
+- Field data sets the order; only real-user data with attribution can rule a metric out, never CrUX. A Lighthouse score is not field data and is not a goal.
 - Never judge a site by its home page alone.
 - Give the numbers as measured, with the source, the device and the period.

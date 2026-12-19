@@ -20,6 +20,7 @@ Each step below uses its own skill and ends with a fixed result. Do not start a 
   3. Any other browser tool that can open a page and run JavaScript in it (Playwright MCP, Claude in Chrome, a built-in browser): the in-page scripts of each fix skill. Thinner: no slow line, and for INP no trace, so which click and which part, not which script.
   Each fix skill says how. Say which one you used.
 - **The code:** a repository you can change, or only the live site. Without the code, the fixes are exact instructions for whoever has it.
+- **The run folder.** Make `cwv-run/` in your working folder with `run.json`: the site, whether it shows a cookie banner, every page type that matters with one URL, and later the findings (the format is at the top of `scripts/check-run.mjs`). Every measurement goes in it as the script wrote it; the output of an in-page script wrapped as `{"metric", "url", "phase" or "view", "visit", "run", "result"}`. Measurements after a fix go in `cwv-run/after/<finding id>/`.
 
 ## 1. Measure
 
@@ -58,8 +59,15 @@ Use `verify-fix`.
 
 Go round until the lab and the real-user data show nothing left for the page types that matter, or only the owner's choices are left.
 
+## Done is when the check says so
+
+`node scripts/check-run.mjs cwv-run` reads every measurement in the run folder and lists what is still open: a page type, device, visit or phase with fewer than three runs; a shift, a slow part of the LCP or a slow click without a finding; a finding that explains a problem away (CrUX, the lab, one run of three, noise) instead of fixing it. Do what it lists and run it again, until it says COMPLETE.
+
+Need an answer from the owner before you can go on? Put the question in `waitingForOwner` in `run.json` and ask it. In Claude Code the plugin holds the session until the check passes (at most five rounds); in other tools it is up to you, the same way.
+
 ## What you deliver at the end
 
+0. **The check:** the table from `node scripts/check-run.mjs cwv-run --table`, ending in COMPLETE. Not complete: do what it lists before you write the rest.
 1. **Where it was and where it is:** per metric and page type, field data and lab, before and after.
 2. **What was fixed,** per fix with its proof.
 3. **What still holds it,** and the next fix.
@@ -70,6 +78,7 @@ Go round until the lab and the real-user data show nothing left for the page typ
 
 ## Keep to this
 
+- Done is COMPLETE from `check-run.mjs`, not your own sense that it is enough.
 - CrUX sets the order of work, never what you leave out. Only real-user data with attribution can show there is no problem. A Lighthouse score is not a goal.
 - Proof comes from the site itself, in a real browser, the first view and also the next page, the repeat view and the back button.
 - Schedule work on the load event and `requestIdleCallback`, never on a number of seconds or the first interaction.

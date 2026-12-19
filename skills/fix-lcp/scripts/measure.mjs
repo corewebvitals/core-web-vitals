@@ -22,13 +22,13 @@ try {
   if (phone) await page.emulateCPUThrottling(4);
   if (block.length) { await c.send('Network.enable'); await c.send('Network.setBlockedURLs', { urls: block.map((b) => `*${b}*`) }); console.log('blocked:', block.join(', ')); }
   await page.evaluateOnNewDocument(() => {
-    const m = (window.__m = { lcp: [], long: [], loaf: [], shifts: 0, persisted: null });
+    const m = (window.__m = { lcp: [], long: [], loaf: [], shifts: 0, shiftList: [], persisted: null });
     const sel = (e) => { if (!e) return null; const p = []; for (let n = e; n && n.nodeType === 1 && p.length < 4; n = n.parentElement) p.unshift(n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : '')); return p.join(' > '); };
     const ob = (type, f) => { try { new PerformanceObserver((l) => l.getEntries().forEach(f)).observe({ type, buffered: true }); } catch {} };
     ob('largest-contentful-paint', (e) => m.lcp.push({ t: Math.round(e.startTime), url: e.url || null, size: e.size, el: sel(e.element), html: e.element?.outerHTML.slice(0, 350), text: e.url ? null : e.element?.textContent?.trim().slice(0, 80) }));
     ob('longtask', (e) => m.long.push({ t: Math.round(e.startTime), d: Math.round(e.duration) }));
     ob('long-animation-frame', (e) => m.loaf.push({ t: Math.round(e.startTime), d: Math.round(e.duration), scripts: e.scripts.map((s) => ({ d: Math.round(s.duration), src: s.sourceURL.slice(0, 120), by: s.invoker.slice(0, 80) })) }));
-    ob('layout-shift', (e) => { if (!e.hadRecentInput) m.shifts += e.value; });
+    ob('layout-shift', (e) => { if (!e.hadRecentInput) { m.shifts += e.value; if (m.shiftList.length < 20) m.shiftList.push({ at: Math.round(e.startTime), value: Math.round(e.value * 1000) / 1000, els: (e.sources || []).slice(0, 3).map((x) => sel(x.node && x.node.nodeType === 1 ? x.node : x.node && x.node.parentElement)) }); } });
     addEventListener('pageshow', (e) => { m.persisted = e.persisted; });
   });
   let reqs = new Map(), docs = [];
@@ -44,7 +44,7 @@ try {
       const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0; };
       const svg = [...document.querySelectorAll('svg')]; const bytes = (a) => Math.round(a.reduce((s, e) => s + e.outerHTML.length, 0) / 1024);
       return { url: location.href, title: document.title, navType: n.type, proto: n.nextHopProtocol, ttfb: Math.round(ttfb), activationStart: Math.round(n.activationStart || 0), htmlKB: { transfer: +(n.transferSize / 1024).toFixed(1), decoded: +(n.decodedBodySize / 1024).toFixed(1) }, htmlEnd: Math.round(n.responseEnd), fcp: Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd),
-        lcp: l && { ...l, parts: res ? { ttfb: Math.round(ttfb), loadDelay: Math.round(Math.max(0, (res.requestStart || res.startTime) - ttfb)), loadTime: Math.round(res.responseEnd - Math.max(ttfb, res.requestStart || res.startTime)), renderDelay: Math.round(l.t - res.responseEnd) } : { ttfb: Math.round(ttfb), renderDelay: Math.round(l.t - ttfb) } }, lcpCandidates: m.lcp.map((x) => `${x.t} ${x.el}`), cls: +m.shifts.toFixed(3), longTasks: m.long.slice(0, 25), loaf: m.loaf.slice(0, 12), persisted: m.persisted,
+        lcp: l && { ...l, parts: res ? { ttfb: Math.round(ttfb), loadDelay: Math.round(Math.max(0, (res.requestStart || res.startTime) - ttfb)), loadTime: Math.round(res.responseEnd - Math.max(ttfb, res.requestStart || res.startTime)), renderDelay: Math.round(l.t - res.responseEnd) } : { ttfb: Math.round(ttfb), renderDelay: Math.round(l.t - ttfb) } }, lcpCandidates: m.lcp.map((x) => `${x.t} ${x.el}`), cls: +m.shifts.toFixed(3), shifts: m.shiftList, longTasks: m.long.slice(0, 25), loaf: m.loaf.slice(0, 12), persisted: m.persisted,
         notRestored: n.notRestoredReasons ? JSON.stringify(n.notRestoredReasons).slice(0, 600) : null,
         dom: document.querySelectorAll('*').length, inlineSvg: { n: svg.length, kb: bytes(svg) }, inlineCssKB: bytes([...document.querySelectorAll('style')]), inlineJsKB: bytes([...document.querySelectorAll('script:not([src])')]),
         speculation: [...document.querySelectorAll('script[type=speculationrules]')].map((s) => s.textContent.slice(0, 500)), fonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family} ${f.weight} ${f.style} display:${f.display}`),

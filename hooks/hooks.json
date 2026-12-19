@@ -1,0 +1,7 @@
+{
+  "description": "Core Web Vitals: an agent with an open run (cwv-run/run.json in its folder) only stops when check-run.mjs says the run is complete.",
+  "hooks": {
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-check.mjs\"", "timeout": 60 }] }],
+    "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-check.mjs\"", "timeout": 60 }] }]
+  }
+}

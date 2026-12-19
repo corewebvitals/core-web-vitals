@@ -13,13 +13,13 @@ Fix in this order, and never stop at the first step because it found something: 
 
 You debug a click with a Chrome performance trace: exactly what runs from the moment of the click until the next paint, in which order, and who started it. Not with Long Animation Frames, TBT or a Lighthouse score.
 
-`node scripts/measure-inp.mjs <url> <out.json> --accept "<accept button of the cookie banner>" --click body --click "<css>"` loads the page in a real Chrome on a slow phone, accepts the cookie banner first (so the tags that run for a visitor who says yes are there), loads the page fully before each click and records a trace per click, three runs. The traces are saved next to `<out.json>` in `<out>-traces/`; the summary per click lists each script with its time, what started it (the click, pointerdown, a timer, a microtask) and the forced style and layout it caused, and what ran in the two seconds before the click. Add `--size 1440x900` for desktop: there the mouse rests on the element before the click, so work on hover shows up too. `node scripts/trace-summary.mjs <trace.json.gz>` summarises a trace again; open the trace in Chrome DevTools > Performance for every call.
+`node scripts/measure-inp.mjs <url> <out.json> --accept "<accept button of the cookie banner>" --click body --click "<css>"` loads the page in a real Chrome on a slow phone, accepts the cookie banner first (so the tags that run for a visitor who says yes are there), loads the page fully before each click and records a trace per click, three runs. Write `<out.json>` into `cwv-run/`, once on the phone and once on desktop. The traces are saved next to `<out.json>` in `<out>-traces/`; the summary per click lists each script with its time, what started it (the click, pointerdown, a timer, a microtask) and the forced style and layout it caused, and what ran in the two seconds before the click. Add `--size 1440x900` for desktop: there the mouse rests on the element before the click, so work on hover shows up too. `node scripts/trace-summary.mjs <trace.json.gz>` summarises a trace again; open the trace in Chrome DevTools > Performance for every call.
 
 The scripts are in the `scripts/` folder next to this SKILL.md.
 
 **No Puppeteer, but Chrome DevTools MCP?** Do the same by hand. `emulate` once with `cpuThrottlingRate: 4`, `networkConditions: "Slow 4G"` and a phone `viewport` (`412x823x2.625,mobile,touch`); `navigate_page` to the page, accept the cookie banner with `click`, and let the page load fully. Then per click: `performance_start_trace` without reload, two seconds of nothing, `click` (the general click on a plain paragraph from `take_snapshot`; on desktop first `hover` the element and wait half a second), 1.5 seconds, `performance_stop_trace` with a `filePath` ending in `.json.gz`. `node scripts/trace-summary.mjs <that file>` gives the same summary per click: Node alone is enough. Reload between runs, three runs.
 
-**Another browser tool** (Playwright MCP, Claude in Chrome, a built-in browser, any tool that can open a page and run JavaScript in it)? Load the page, accept the cookie banner, run `scripts/inp-in-page.js` once (it starts listening), click, and run it again: per click the time and its three parts (waiting, the handlers, the paint). After every new page load, run it once before the clicks again. That shows which click is slow and where in the click the time goes, not which script: say that the cause is still open until the click has a trace, through the script or Chrome DevTools MCP.
+**Another browser tool** (Playwright MCP, Claude in Chrome, a built-in browser, any tool that can open a page and run JavaScript in it)? Load the page, accept the cookie banner, run `scripts/inp-in-page.js` once (it starts listening), click, and run it again: per click the time and its three parts (waiting, the handlers, the paint). After every new page load, run it once before the clicks again. Save each output in `cwv-run/` as `{"metric": "INP", "url": "<page>", "run": 1, "result": <the output>}`. That shows which click is slow and where in the click the time goes, not which script: say that the cause is still open until the click has a trace, through the script or Chrome DevTools MCP.
 
 ## 1. Real-user data
 
@@ -84,6 +84,9 @@ Then it is the order of the page, as with LCP: third parties after the load even
 3. **Fixes per element,** most important first: what to change and which part of the chain it frees.
 4. **Questions for the owner:** one line per choice.
 5. **Leave alone:** what is fine already.
+6. **The check:** the table from `node scripts/check-run.mjs cwv-run --table`, ending in COMPLETE. Not complete: do what it lists before you write the rest.
+
+On every page type, phone and desktop: the body click and at least two elements a visitor uses, three runs. Every click of 200 ms or more gets a finding in `cwv-run/run.json` (`match`: a part of its selector). `node scripts/check-run.mjs cwv-run` lists what is still open.
 
 ## Keep to this
 

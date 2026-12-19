@@ -27,8 +27,10 @@ A site is slow per page type, so never judge it by the home page.
 
 1. Real-user data per page type, if there is any: rank by page views and LCP.
 2. Without it, take one or two pages of every template you find in the navigation and the sitemap. For each, time the first byte twice and look in the HTML at the main image: lazy, no priority, a CSS background?
-3. Measure the page types that stand out, and the one most visitors land on: `node scripts/measure.mjs <url> <out.json> slow`. It opens a real Chrome and records the first view, a click to a next page, the back button and the repeat view.
-4. Three runs per page. Use the middle one and give the range; a single run can be twice as fast or slow as the next.
+3. Measure every page type that matters, on the phone (`node scripts/measure.mjs <url> cwv-run/<name>.json slow`) and on desktop (`... fast 1440x900`). It opens a real Chrome and records the first view, a click to a next page, the back button and the repeat view.
+4. Three runs per page and device, each in its own file in `cwv-run/`. Use the middle one and give the range; a single run can be twice as fast or slow as the next.
+
+Each part of the LCP (TTFB, load delay, load time, render delay) that takes 300 ms or more and at least 15% of the LCP, in any view, gets a finding in `cwv-run/run.json` with `part`: what holds it and the fix, or why it stays. A layout shift the measurement sees goes to `fix-cls`. `node scripts/check-run.mjs cwv-run` lists what is still open.
 
 ## Find the LCP elements
 
@@ -101,6 +103,7 @@ Sort every finding:
 4. **Questions for the owner:** one line per choice.
 5. **The next pages:** internal, repeat and back.
 6. **Leave alone:** what is right already.
+7. **The check:** the table from `node scripts/check-run.mjs cwv-run --table`, ending in COMPLETE. Not complete: do what it lists before you write the rest.
 
 ## Check each link, not only the LCP
 

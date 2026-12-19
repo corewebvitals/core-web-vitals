@@ -9,7 +9,7 @@ A fix is done when visitors get it, not when the code is merged. Prove it in thr
 
 ## 1. The same measurement, before and after
 
-Measure the fixed version exactly as the problem was measured: the same script from `fix-lcp`, `fix-inp` or `fix-cls`, the same pages, line, screen sizes, clicks and number of runs (at least three; give the middle one and the range). Anything else is a different test, not a before and after.
+Measure the fixed version exactly as the problem was measured: the same script from `fix-lcp`, `fix-inp` or `fix-cls`, the same pages, line, screen sizes, clicks and number of runs (at least three; give the middle one and the range). Anything else is a different test, not a before and after. In a run folder: save the measurements after the fix in `cwv-run/after/<finding id>/` and set the finding to `fixed`; `check-run.mjs` then checks that the shift is gone or the click is under 200 ms.
 
 - **Compare like with like.** The fixed version does the same job for the visitor and the owner: the same content on screen, the same data to analytics. Switching tracking off is not a fix of the tracking: send the same data after the paint, then measure.
 - **Check the link you fixed, not only the metric.** A right fix can leave the LCP unchanged because the next link holds it now. After a preload, did the image arrive earlier? After moving a tag behind the paint, is it out of the click? If the link moved, the fix works: keep it, and find what holds the metric now.

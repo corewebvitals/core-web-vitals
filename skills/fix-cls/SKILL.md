@@ -15,7 +15,7 @@ CrUX only gives the total for the page or the site. A page that is low on a lab 
 
 ## 2. Without real-user data: go through the page as a visitor
 
-`node scripts/measure-cls.mjs <url> <out.json> --accept "<accept button of the cookie banner>" [--click "<css>"]...` does it in a real Chrome on a slow phone, three runs, and gives the CLS per phase:
+`node scripts/measure-cls.mjs <url> cwv-run/<name>.json [--accept "<accept button of the cookie banner>"] --click "<css>"...` does it in a real Chrome on a slow phone, three runs, and gives the CLS per phase. Run it twice per page and device: once without `--accept`, as a new visitor who has not answered the cookie banner (every first visit looks like that; a banner that loads its own font or pushes the page shifts here), and once with it.
 
 - **load:** until the page has fully loaded.
 - **scroll:** down to the bottom in steps, then back up. Lazy images, widgets and chats that appear further down shift here.
@@ -24,18 +24,19 @@ CrUX only gives the total for the page or the site. A page that is low on a lab 
 
 The scripts are in the `scripts/` folder next to this SKILL.md.
 
-**No Puppeteer, but Chrome DevTools MCP?** The same four phases by hand, one trace each, after `emulate` with `cpuThrottlingRate: 4`, `networkConditions: "Slow 4G"` and a phone `viewport` (`412x823x2.625,mobile,touch`). Load: `performance_start_trace` with `reload: true`, after accepting the cookie banner once. Scroll, click and back: start the trace without reload, then scroll down in steps of most of a screen every half second with `evaluate_script` (to the bottom and back up), `click` each element, or `navigate_page` to a page on the site and `navigate_page` with `type: "back"`; then `performance_stop_trace`. `performance_analyze_insight` with `CLSCulprits` names what moved and the likely cause. After the back step, `evaluate_script` with `performance.getEntriesByType('navigation')[0].notRestoredReasons` says why the back/forward cache was not used.
+**No Puppeteer, but Chrome DevTools MCP?** The same four phases by hand, one trace each, after `emulate` with `cpuThrottlingRate: 4`, `networkConditions: "Slow 4G"` and a phone `viewport` (`412x823x2.625,mobile,touch`). Load: `performance_start_trace` with `reload: true`, after accepting the cookie banner once. Scroll, click and back: start the trace without reload, then scroll down in steps of most of a screen every half second with `evaluate_script` (to the bottom and back up), `click` each element, or `navigate_page` to a page on the site and `navigate_page` with `type: "back"`; then `performance_stop_trace`. `performance_analyze_insight` with `CLSCulprits` names what moved and the likely cause. After the back step, `evaluate_script` with `performance.getEntriesByType('navigation')[0].notRestoredReasons` says why the back/forward cache was not used. Run `scripts/cls-in-page.js` after each phase too and save its output as below, so the check can read it.
 
-**Another browser tool** (Playwright MCP, Claude in Chrome, a built-in browser, any tool that can open a page and run JavaScript in it)? The same four phases by hand. After each one run `scripts/cls-in-page.js` in the page, with the `now` of the previous run as its argument so you only get the new shifts: every shift with its time, value and what moved, and after the back step why the back/forward cache was not used. It shows what moved, not the cause above it: find that with step 3. Layout shifts are only measured in Chromium browsers (Chrome, Edge, Brave).
+**Another browser tool** (Playwright MCP, Claude in Chrome, a built-in browser, any tool that can open a page and run JavaScript in it)? The same four phases by hand. After each one run `scripts/cls-in-page.js` in the page, with the `now` of the previous run as its argument so you only get the new shifts: every shift with its time, value and what moved, and after the back step why the back/forward cache was not used. It shows what moved, not the cause above it: find that with step 3. Layout shifts are only measured in Chromium browsers (Chrome, Edge, Brave). Save each output in `cwv-run/` as `{"metric": "CLS", "url": "<page>", "phase": "load|scroll|click|back", "visit": "new|consented", "run": 1, "clicked": ["<css>"], "result": <the output>}`.
 
 Every time the same way, so results can be compared and nothing is skipped:
 
 - Every page type that matters (home, category, product or article, search), not only the home page.
 - Phone and desktop (`--size 1440x900`): a shift often happens on one of them only.
+- Both visits: a new visitor who has not answered the cookie banner, and one who accepted it.
 - All four phases on every page, also when loading already shows a shift.
 - Three runs. A shift in one run of three is real too: note how often it happened.
 
-Write every shift down in one table: page, device, phase, value, how often, what moved, the cause. That table is the base for the fixes.
+Every shift becomes a finding in `cwv-run/run.json`, also one seen in a single run or while measuring the LCP: `match` (a part of the selector of what moved), the page types and devices, the cause, the fix. `node scripts/check-run.mjs cwv-run` lists every shift that has no finding yet, and every cell of page type, device, visit and phase that has fewer than three runs. The run folder is described in `pagespeed`; the format of `run.json` is at the top of `scripts/check-run.mjs`.
 
 ## 3. Find the cause of each shift
 
@@ -90,9 +91,11 @@ Loading a widget only on the first click or scroll hides the shift from Lighthou
 3. **Back/forward:** restored from the cache or not, and why.
 4. **Questions for the owner:** one line per choice.
 5. **Leave alone:** what is fine already.
+6. **The check:** the table from `node scripts/check-run.mjs cwv-run --table`, ending in COMPLETE. Not complete: do what it lists before you write the rest.
 
 ## Keep to this
 
+- Done is COMPLETE from `check-run.mjs`: every page type, phone and desktop, both visits, all four phases, three runs, and a finding with a fix for every shift.
 - Real-user data first; without it, load, scroll, click and back/forward, and say it is a guess.
 - Finding is the work: the same path every time, every shift in the table, the cause found above the element that moved and checked. The fix is making room: a CSS rule with the measured final size, per device.
 - Reserve space and schedule on the load event and `requestIdleCallback`; never on seconds or the first interaction.

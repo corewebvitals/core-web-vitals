@@ -54,11 +54,15 @@ Then say "my site is slow", "fix my LCP" or "did my fix work?". In Claude Code y
   3. Any browser tool that can open a page and run JavaScript in it (Playwright MCP, Claude in Chrome, a built-in browser): small in-page scripts measure LCP, CLS and each click. Thinner, and the skills say so.
 - **Real-user data (optional):** with CoreDash connected you also see the element, the script and the page. The plugin does not add it; `set-up-coredash` does, when you ask.
 
-No Lighthouse score is used as a goal: field data decides what is a problem, and the proof comes from the site itself.
+No Lighthouse score is used as a goal. Field data sets the order of work, and the proof comes from the site itself.
+
+## Done means the check says so
+
+Every run keeps its measurements in a `cwv-run/` folder. `skills/pagespeed/scripts/check-run.mjs` reads them and lists what is still open: a page type, device, visit or phase with fewer than three runs; a layout shift, a slow part of the LCP or a slow click without a finding; a finding that explains a problem away instead of fixing it. It needs only Node, so it works the same with every browser path. In Claude Code the plugin's stop hook holds the agent until the check says COMPLETE (at most five rounds). In other tools the skills tell the agent to run the check before it reports.
 
 ## Tests
 
-`evals/` holds trigger tests: each skill must start on its own kind of question, and none may start on questions that are not about page speed. Run them with `claude plugin eval .`.
+`evals/` holds trigger tests: each skill must start on its own kind of question, and none may start on questions that are not about page speed. Run them with `claude plugin eval .`. `node --test tests/*.test.mjs` tests the check and the stop hook.
 
 ## License
 

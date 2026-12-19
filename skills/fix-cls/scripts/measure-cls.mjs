@@ -1,4 +1,4 @@
-// node scripts/measure-cls.mjs <url> <out.json> [--line slow|fast|none] [--size WxH] [--runs 3] [--accept <css>] [--click <css>]...
+// node scripts/measure-cls.mjs <url> <out.json> [--line slow|fast|none] [--size WxH] [--runs 3] [--accept <css>] [--click <css>]... [--override <changes.json> [--ids F1,F2]]
 //
 // Goes through a page the way a visitor does and records every layout shift, per phase:
 //   load      from the start until the page has fully loaded (load event, then 2 s without network, at most 30 s)
@@ -12,7 +12,7 @@
 // CPU 4x slower) on one shared slow line. --accept <css>: the accept button of the cookie banner, clicked once before the
 // runs, so every run is a visitor who said yes. The page is loaded fresh for every run.
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { loadPuppeteer, launch, freePort } from './browser.mjs';
+import { loadPuppeteer, launch, freePort } from './browser.mjs'; import { applyOverrides } from './overrides.mjs';
 const puppeteer = loadPuppeteer();
 
 const argv = process.argv.slice(2); const [url, out] = argv; const clicks = []; const opt = { line: 'slow', size: '412x823', runs: 3 };
@@ -33,6 +33,7 @@ const cls = (shifts) => { let best = 0, cur = 0, first = -1, last = -1; for (con
 
 try {
   const page = (await browser.pages())[0]; const ver = (await browser.version()).split('/')[1].split('.')[0];
+  if (opt.override) result.override = { file: opt.override, ids: opt.ids || 'all', applied: await applyOverrides(page, opt.override, opt.ids) };
   if (phone) await page.setUserAgent(`Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver}.0.0.0 Mobile Safari/537.36`);
   await page.setViewport({ width: W, height: H, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone });
   if (phone) await page.emulateCPUThrottling(4);

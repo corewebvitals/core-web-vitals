@@ -1,12 +1,14 @@
 // node scripts/measure.mjs <url> <out.json> [slow|fast] [WxH, default 412x823; 1000 wide and up is a desktop] [--block <part of a URL>]...
 // Views: first (empty cache), internal (a real click), repeat, back button. One at a time.
+// --override <changes.json> [--ids F1,F2]: apply those changes to every page in the browser before measuring (see overrides.mjs).
 // --block: every request whose URL contains that text fails, in every view. Measure once with and once without a script
 // to see whether the LCP depends on it before you move it to after the load event.
 // The JSON holds per view: ttfb, fcp, lcp with sub-parts, requests (start, end, kB, priority, blocking), images, longTasks, docs (headers); plus headOrder and a .png of the first screen.
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { loadPuppeteer, launch, freePort } from './browser.mjs';
 const puppeteer = loadPuppeteer();
-const raw = process.argv.slice(2), pos = [], block = []; for (let i = 0; i < raw.length; i++) raw[i] === '--block' ? block.push(raw[++i]) : pos.push(raw[i]);
+const raw = process.argv.slice(2), pos = [], block = [], ov = {}; for (let i = 0; i < raw.length; i++) raw[i] === '--block' ? block.push(raw[++i]) : raw[i] === '--override' ? (ov.file = raw[++i]) : raw[i] === '--ids' ? (ov.ids = raw[++i]) : pos.push(raw[i]);
+import { applyOverrides } from './overrides.mjs';
 const [url, out, line = 'slow', size = '412x823'] = pos; const [W, H] = size.split('x').map(Number); const phone = W < 1000;
 const L = { slow: ['1.6', '0.75', '150'], fast: ['9', '3', '60'] }[line]; const PORT = await freePort();
 const proxy = spawn('node', [new URL('./throttle-proxy.mjs', import.meta.url).pathname, String(PORT), ...L], { stdio: 'ignore' });
@@ -17,6 +19,7 @@ const result = { url, blocked: block.length ? block : undefined, line: { down_mb
 try {
   const ver = (await browser.version()).split('/')[1].split('.')[0];
   const page = (await browser.pages())[0]; const c = page._client();
+  if (ov.file) { result.override = { file: ov.file, ids: ov.ids || 'all', applied: await applyOverrides(page, ov.file, ov.ids) }; }
   if (phone) await page.setUserAgent(`Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver}.0.0.0 Mobile Safari/537.36`);
   await page.setViewport({ width: W, height: H, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone });
   if (phone) await page.emulateCPUThrottling(4);

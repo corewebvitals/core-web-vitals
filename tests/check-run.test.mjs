@@ -73,8 +73,9 @@ test('a shift in one run of three without a finding is open', () => {
 
 test('a finding with a CSS rule closes the shift', () => {
   const r = check(build((x) => { x.files['cls-home-phone-new.json'] = clsFile(PAGES[0].url, 'phone', undefined, { load: [[0.22, 'main > h1.hero']] });
-    x.run.findings.push({ id: 'F1', metric: 'CLS', pages: ['home'], match: 'h1.hero', cause: 'Inter loads late from the banner', status: 'proposed', fix: '@font-face { font-family: Inter-fb; size-adjust: 107%; }' }); }));
-  assert.deepEqual(r.open, []); assert.ok(r.notes.some((n) => /proposed and not measured/.test(n)));
+    x.run.findings.push({ id: 'F1', metric: 'CLS', pages: ['home'], match: 'h1.hero', cause: 'Inter loads late from the banner', status: 'proposed', fix: '@font-face { font-family: Inter-fb; size-adjust: 107%; }' });
+    x.files['after/F1/cls.json'] = clsFile(PAGES[0].url, 'phone'); }));
+  assert.deepEqual(r.open, []);
 });
 
 test('a finding for another device does not close the shift', () => {
@@ -110,7 +111,8 @@ test('a slow LCP part without a finding is open, with one it is not', () => {
   const r = check(build((x) => { for (const n of [1, 2, 3]) x.files[`lcp-home-phone-${n}.json`] = lcpFile(PAGES[0].url, 'phone', slow); }));
   assert.ok(has(r, /LCP home phone first view: loadDelay is 900 ms of 1400 ms/)); assert.ok(has(r, /loadTime is 300 ms/));
   const ok = check(build((x) => { for (const n of [1, 2, 3]) x.files[`lcp-home-phone-${n}.json`] = lcpFile(PAGES[0].url, 'phone', slow);
-    x.run.findings.push({ id: 'L1', metric: 'LCP', pages: ['home'], devices: ['phone'], part: ['loadDelay', 'loadTime'], cause: 'hero image found late, 280 kB', status: 'proposed', fix: 'preload + AVIF' }); }));
+    x.run.findings.push({ id: 'L1', metric: 'LCP', pages: ['home'], devices: ['phone'], part: ['loadDelay', 'loadTime'], cause: 'hero image found late, 280 kB', status: 'proposed', fix: 'preload + AVIF' });
+    for (const n of [1, 2, 3]) x.files[`after/L1/lcp-${n}.json`] = lcpFile(PAGES[0].url, 'phone'); }));
   assert.deepEqual(ok.open, []);
 });
 
@@ -182,7 +184,7 @@ test('the tap right after accepting: missing or slow is open', () => {
   assert.ok(has(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 90 }); })), /0 of 3 runs with a tap right after it/));
   assert.ok(has(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 90 }, 3, 384); })), /click on "tap 500 ms after #accept" takes 384 ms and has no finding/));
   assert.deepEqual(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 90 }, 3, 384);
-    x.run.findings.push({ id: 'I1', metric: 'INP', devices: ['phone'], match: 'tap 500 ms after', cause: '9 gtag.js copies start on consent', status: 'proposed', fix: 'one Google tag with several destinations' }); })).open, []);
+    x.run.findings.push({ id: 'I1', metric: 'INP', devices: ['phone'], match: 'tap 500 ms after', cause: '9 gtag.js copies start on consent', status: 'proposed', where: 'server', fix: 'one Google tag with several destinations' }); })).open, []);
 });
 
 test('the tap at load: missing or slow is open', () => {
@@ -197,4 +199,21 @@ test('the next page: no speculation rules, no back/forward cache or an uncacheab
   assert.ok(has(check(build((x) => next(x, { spec: [{}], bf: false }))), /did not come back from the back\/forward cache in 3 of 3 tries \(\["unload-listener"\]\)/));
   assert.ok(has(check(build((x) => next(x, { spec: [{}], cc: 'private, no-store' }))), /"private, no-store"/));
   assert.deepEqual(check(build((x) => { next(x, { spec: [], bf: false, cc: 'no-store' }); x.run.findings.push({ id: 'N1', metric: 'LCP', pages: ['home'], part: ['speculation', 'bfcache', 'htmlCache'], cause: 'no-store on the HTML and no rules', status: 'owner', question: 'May the HTML be cached for 5 minutes at the CDN?' }); })).open, []);
+});
+
+test('a front-end fix is proven with the change applied; a server fix may stay proposed', () => {
+  const f = (x, extra) => { x.files['cls-home-phone-new.json'] = clsFile(PAGES[0].url, 'phone', undefined, { load: [[0.2, 'h1.hero']] });
+    x.run.findings.push({ id: 'F1', metric: 'CLS', pages: ['home'], match: 'h1.hero', cause: 'font', status: 'proposed', fix: 'h1{min-height:96px}', ...extra }); };
+  assert.ok(has(check(build((x) => f(x))), /nothing measured in after\/F1\/. Measure it with the change: the same script with --override/));
+  assert.ok(check(build((x) => f(x, { where: 'server' }))).notes.some((n) => /1 server finding/.test(n)));
+});
+
+test('two or more front-end fixes are measured together, and together they may not make the LCP worse', () => {
+  const two = (x, allParts) => {
+    x.run.findings.push({ id: 'A', metric: 'CLS', pages: ['home'], match: 'x', cause: 'c', status: 'proposed', fix: '.x{min-height:9px}' }, { id: 'B', metric: 'CLS', pages: ['home'], match: 'y', cause: 'c', status: 'proposed', fix: '.y{min-height:9px}' });
+    for (const id of ['A', 'B']) x.files[`after/${id}/cls.json`] = clsFile(PAGES[0].url, 'phone');
+    if (allParts) for (const dev of ['phone', 'desktop']) { x.files[`after/all/cls-${dev}.json`] = clsFile(PAGES[0].url, dev); for (const n of [1, 2, 3]) x.files[`after/all/lcp-${dev}-${n}.json`] = lcpFile(PAGES[0].url, dev, allParts); } };
+  assert.ok(has(check(build((x) => two(x))), /all fixes together, LCP phone: 0 of 3 runs in after\/all\//));
+  assert.deepEqual(check(build((x) => two(x, { ttfb: 150, loadDelay: 50, loadTime: 120, renderDelay: 40 }))).open, []);
+  assert.ok(has(check(build((x) => two(x, { ttfb: 150, loadDelay: 250, loadTime: 120, renderDelay: 40 }))), /all fixes together make the LCP phone first view worse \(360 -> 560 ms\)/));
 });

@@ -46,13 +46,15 @@ The fixes of one metric touch the others. Put them in one list before changing a
 
 ## 4. Fix
 
-One fix at a time, the smallest change that does it, so the next step can prove it. In a repository: make the change. Without one: the exact change (file, line, before and after).
+One fix at a time, the smallest change that does it, so the next step can prove it. In a repository: make the change. Without one: the exact change (file, line, before and after), and the same change written as edits the browser can make on the live page (`changes.json`: replace a text in the HTML or a file, inject into the head or body, block a file; the format is at the top of `scripts/overrides.mjs` in `fix-lcp`). A change only the server can make (cache, redirects, the CDN) gets `"where": "server"` in its finding.
 **Result:** the change, and what to measure to prove it.
 
 ## 5. Prove
 
 Use `verify-fix`.
 **Result per fix:** better, better but held by the next link, no difference, worse, or too early, with the numbers.
+
+Then all front-end fixes together, on phone and desktop, every metric: the page is one chain and the fixes act on each other. Together they must not make any view worse than before; when they do, find which fix does it and what it does to the rest of the chain.
 
 - **Held by the next link:** that link is the next fix. Back to step 2 for that page, with the new measurement.
 - **No difference or worse:** check that it is live, then the fix itself.

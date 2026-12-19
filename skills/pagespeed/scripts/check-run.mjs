@@ -20,13 +20,15 @@
 //   "onePageType": "why the site has only one",  // only when it really has one
 //   "ruledOut": [{ "metric": "INP", "pages": ["home"], "source": "coredash", "basis": "what the real-user data shows" }],
 //   "findings": [{ "id": "F1", "metric": "CLS", "pages": ["home"], "devices": ["phone"], "match": "h1.hero",
-//                  "cause": "...", "status": "fixed|proposed|owner|accepted", "fix": "...", "question": "...?", "reason": "..." }],
+//                  "cause": "...", "status": "fixed|proposed|owner|accepted", "where": "front-end|server", "fix": "...", "question": "...?", "reason": "..." }],
 //   "waitingForOwner": "the question you asked, while you wait for the answer"
 // }
 // match: part of the selector of what moved (CLS) or of what was clicked (INP); for LCP give "part" instead
-// (ttfb, loadDelay, loadTime, renderDelay; for the next page speculation, bfcache, htmlCache). status: fixed = changed and measured again (after/<id>/); proposed = the exact
-// change, not yet applied; owner = a choice for the owner, with the question; accepted = not worth a change, with the
-// reason (LCP and INP only: every layout shift gets a fix).
+// (ttfb, loadDelay, loadTime, renderDelay; for the next page speculation, bfcache, htmlCache). status: fixed = changed and
+// measured again (after/<id>/); proposed = the exact change, not live yet, measured with it applied in the browser
+// (--override, into after/<id>/) unless "where" is "server"; owner = a choice for the owner, with the question;
+// accepted = not worth a change, with the reason (LCP and INP only: every layout shift gets a fix). Two or more front-end
+// fixes: also all together in after/all/, every metric on phone and desktop.
 import fs from 'node:fs'; import path from 'node:path';
 
 const DEVICES = ['phone', 'desktop'];
@@ -216,23 +218,39 @@ for (const f of findings) {
   if (bad && f.status !== 'fixed' && f.status !== 'proposed') gap(`finding ${id}: "${words.trim().slice(0, 120)}" explains the problem away (${bad.source.split('|')[0]}). A measured problem gets a fix.`);
   if (f.status === 'accepted') { if (f.metric === 'CLS') gap(`finding ${id}: a layout shift is never accepted; give it room.`); else if (!f.reason) gap(`finding ${id}: accepted, but no reason.`); }
   else if (f.status === 'owner') { if (!/\?\s*$/.test(f.question || '')) gap(`finding ${id}: an owner's choice needs the question for the owner, ending in "?".`); if (!f.fix) notes.push(`finding ${id}: no fix given for when the owner says yes.`); }
-  else if (f.status === 'proposed') { if (!f.fix) gap(`finding ${id}: proposed, but no fix.`); else if (f.metric === 'CLS' && !/\{[^}]*:[^}]*\}|width=|height=|aspect-ratio|size-adjust|min-height/i.test(f.fix)) gap(`finding ${id}: a CLS fix is a CSS rule or a width and height with the measured size; "${f.fix.slice(0, 80)}" is not.`); }
-  else if (f.status === 'fixed') {
-    if (!f.fix) gap(`finding ${id}: fixed, but the fix is not written down.`);
+  else if (f.status === 'proposed' || f.status === 'fixed') {
+    if (!f.fix) gap(`finding ${id}: ${f.status}, but the fix is not written down.`);
+    else if (f.metric === 'CLS' && !/\{[^}]*:[^}]*\}|width=|height=|aspect-ratio|size-adjust|min-height/i.test(f.fix)) gap(`finding ${id}: a CLS fix is a CSS rule or a width and height with the measured size; "${f.fix.slice(0, 80)}" is not.`);
+    // A front-end fix is proven before it is handed over: measured with the change applied in the browser (--override), or
+    // after it went live. A server fix that cannot be applied in the browser says so with "where": "server".
+    const server = f.where === 'server';
     const aCls = cls.filter((x) => x.after === id), aLcp = lcp.filter((x) => x.after === id), aInp = inp.filter((x) => x.after === id);
-    if (!aCls.length && !aLcp.length && !aInp.length) gap(`finding ${id}: fixed, but nothing measured in after/${id}/. Measure the same pages and devices again.`);
+    if (!aCls.length && !aLcp.length && !aInp.length) { if (f.status === 'fixed' || !server) gap(`finding ${id}: nothing measured in after/${id}/. Measure it with the change: the same script with --override <changes.json> --ids ${id} (or after it is live), into after/${id}/. A change only the server can make: "where": "server".`); }
     if (f.metric === 'CLS' && aCls.length) { const still = aCls.flatMap((x) => x.shifts).filter((s) => s.v >= MIN_SHIFT && s.els.some((e) => matches(f, e)));
-      if (still.length) gap(`finding ${id}: after the fix "${f.match}" still shifts (up to ${Math.max(...still.map((s) => s.v))}).`);
-      const n = new Set(aCls.map((x) => x.rel + '#' + x.run)).size; if (n < RUNS) gap(`finding ${id}: ${n} of ${RUNS} runs after the fix.`); }
-    if (f.metric === 'LCP' && aLcp.length) { if (aLcp.length < RUNS) gap(`finding ${id}: ${aLcp.length} of ${RUNS} runs after the fix.`);
-      const b = med(before(lcp).filter((x) => covers(f, 'LCP', x.type, x.device) && x.view === 'first').map((x) => x.lcp)), a = med(aLcp.filter((x) => x.view === 'first').map((x) => x.lcp));
-      notes.push(`finding ${id}: LCP first view ${b} -> ${a} ms (median).`); }
-    if (f.metric === 'INP' && aInp.length) { const a = med(aInp.filter((x) => matches(f, x.target)).map((x) => x.inp)); if (a >= SLOW_CLICK_MS) gap(`finding ${id}: the click still takes ${a} ms after the fix.`); }
+      if (still.length) gap(`finding ${id}: with the fix "${f.match}" still shifts (up to ${Math.max(...still.map((s) => s.v))}).`);
+      const n = new Set(aCls.map((x) => x.rel + '#' + x.run)).size; if (n < RUNS) gap(`finding ${id}: ${n} of ${RUNS} runs with the fix.`); }
+    if (f.metric === 'LCP' && aLcp.length) { const n = new Set(aLcp.map((x) => x.rel)).size; if (n < RUNS) gap(`finding ${id}: ${n} of ${RUNS} runs with the fix.`);
+      for (const view of LCP_VIEWS) { const b = med(before(lcp).filter((x) => covers(f, 'LCP', x.type, x.device) && x.device === aLcp[0].device && x.view === view).map((x) => x.lcp)), a = med(aLcp.filter((x) => x.view === view).map((x) => x.lcp));
+        if (b != null && a != null) notes.push(`finding ${id}: LCP ${aLcp[0].device} ${view} view ${b} -> ${a} ms (median)${a > b * 1.05 ? ': WORSE, find what the fix does to the rest of the chain' : ''}.`); } }
+    if (f.metric === 'INP' && aInp.length) { const a = med(aInp.filter((x) => matches(f, x.target)).map((x) => x.inp)); if (a >= SLOW_CLICK_MS) gap(`finding ${id}: the click still takes ${a} ms with the fix.`); }
   } else gap(`finding ${id}: status must be fixed, proposed, owner or accepted.`);
 }
 for (const id of new Set([...cls, ...lcp, ...inp].map((x) => x.after).filter(Boolean))) if (!ids.has(id)) notes.push(`after/${id}/ is named after no finding, so it proves nothing: name the folder after the finding it measures.`);
-const proposed = findings.filter((f) => f.status === 'proposed').length;
-if (proposed) notes.push(`${proposed} finding(s) proposed and not measured after a change: say so in the report.`);
+// All front-end fixes together: the page is one chain, and fixes act on each other (a preload does little while a blocking
+// script stands before the image). Measure them together in after/all/, every metric on phone and desktop.
+const front = findings.filter((f) => (f.status === 'proposed' || f.status === 'fixed') && f.where !== 'server');
+if (front.length >= 2) {
+  const aL = lcp.filter((x) => x.after === 'all'), aC = cls.filter((x) => x.after === 'all'), aI = inp.filter((x) => x.after === 'all');
+  for (const device of DEVICES) {
+    if (new Set(aL.filter((x) => x.device === device).map((x) => x.rel)).size < RUNS) gap(`all fixes together, LCP ${device}: ${new Set(aL.filter((x) => x.device === device).map((x) => x.rel)).size} of ${RUNS} runs in after/all/. Measure with --override <all changes>: the fixes act on each other.`);
+    if (new Set(aC.filter((x) => x.device === device).map((x) => x.rel + '#' + x.run)).size < RUNS) gap(`all fixes together, CLS ${device}: fewer than ${RUNS} runs in after/all/.`);
+    if (findings.some((f) => f.metric === 'INP' && f.where !== 'server') && new Set(aI.filter((x) => x.device === device).map((x) => x.rel + '#' + x.run)).size < RUNS) gap(`all fixes together, INP ${device}: fewer than ${RUNS} runs in after/all/.`);
+    for (const view of LCP_VIEWS) { const b = med(before(lcp).filter((x) => x.device === device && x.view === view).map((x) => x.lcp)), a = med(aL.filter((x) => x.device === device && x.view === view).map((x) => x.lcp));
+      if (b != null && a != null) { notes.push(`all fixes together: LCP ${device} ${view} view ${b} -> ${a} ms (median).`); if (a > b * 1.05) gap(`all fixes together make the LCP ${device} ${view} view worse (${b} -> ${a} ms). Find which fix does it and what it does to the chain.`); } }
+  }
+}
+const unproven = findings.filter((f) => f.status === 'proposed' && f.where === 'server').length;
+if (unproven) notes.push(`${unproven} server finding(s) not measured with the change: say so in the report.`);
 
 // --- out -------------------------------------------------------------------------------------------------------------
 const done = !open.length;

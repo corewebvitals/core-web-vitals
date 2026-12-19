@@ -1,4 +1,4 @@
-// node scripts/measure-inp.mjs <url> <out.json> [--line slow|fast|none] [--size WxH] [--runs 3] [--accept <css>] [--click <css>]... [--click body]
+// node scripts/measure-inp.mjs <url> <out.json> [--line slow|fast|none] [--size WxH] [--runs 3] [--accept <css>] [--click <css>]... [--click body] [--override <changes.json> [--ids F1,F2]]
 //
 // Opens a visible Chrome (phone by default: 412x823, touch, CPU 4x slower), loads the page, waits until it has fully
 // loaded (load event, then 2 s without network requests, at most 30 s), then performs each --click in the order given,
@@ -21,7 +21,7 @@
 // --tap-after <ms>: after each click (not body), tap an empty spot <ms> later, as a visitor who taps on right away;
 // recorded as tapAfter. After the accept click this shows the tags that all start on consent.
 import { createRequire } from 'node:module'; import zlib from 'node:zlib'; import { summarise } from './trace-summary.mjs'; import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { loadPuppeteer, launch, freePort } from './browser.mjs';
+import { loadPuppeteer, launch, freePort } from './browser.mjs'; import { applyOverrides } from './overrides.mjs';
 const puppeteer = loadPuppeteer();
 
 const argv = process.argv.slice(2); const [url, out] = argv; const clicks = []; const opt = { line: 'slow', size: '412x823', runs: 3 };
@@ -42,6 +42,7 @@ const hardStop = setTimeout(() => { console.log('ERR timeout after 9 minutes'); 
 
 try {
   const page = (await browser.pages())[0]; const ver = (await browser.version()).split('/')[1].split('.')[0];
+  if (opt.override) result.override = { file: opt.override, ids: opt.ids || 'all', applied: await applyOverrides(page, opt.override, opt.ids) };
   if (phone) await page.setUserAgent(`Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver}.0.0.0 Mobile Safari/537.36`);
   await page.setViewport({ width: W, height: H, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone });
   if (phone) await page.emulateCPUThrottling(4);

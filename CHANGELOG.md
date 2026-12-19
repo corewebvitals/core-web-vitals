@@ -2,6 +2,11 @@
 
 Every round is a git tag. Each entry says what changed in the skills and why.
 
+## round-3 (v3.5.0)
+
+- **Prove a fix before it is handed over.** The three measuring scripts take `--override <changes.json> [--ids F1]` (`overrides.mjs`): the change is made in the browser on the live page (replace a text in the HTML or a file, inject into the head or body, block a file), so a fix can be measured without access to the code. `check-run.mjs` asks for that measurement in `after/<id>/` for every front-end fix; a fix only the server can make says `"where": "server"`.
+- **All fixes together.** With two or more front-end fixes, `after/all/` holds all of them together, every metric on phone and desktop. The check fails when together they make any view's LCP worse than before: the fixes act on each other, as one chain.
+
 ## round-2 (v3.4.0)
 
 - **INP: the moment right after loading.** `fix-inp` now always measures a tap the moment the page fires its load event (`measure-inp.mjs --click early`), as a visitor who said yes to the cookie banner. That is when the tags that wait for the load event or for consent start, often all at once. Clicks before the load event stay a question for real-user data.

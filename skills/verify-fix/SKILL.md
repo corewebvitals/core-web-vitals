@@ -14,7 +14,7 @@ Measure the fixed version exactly as the problem was measured: the same script f
 - **Compare like with like.** The fixed version does the same job for the visitor and the owner: the same content on screen, the same data to analytics. Switching tracking off is not a fix of the tracking: send the same data after the paint, then measure.
 - **Check the link you fixed, not only the metric.** A right fix can leave the LCP unchanged because the next link holds it now. After a preload, did the image arrive earlier? After moving a tag behind the paint, is it out of the click? If the link moved, the fix works: keep it, and find what holds the metric now.
 - **A difference smaller than the spread between runs is no difference.** Say so, and measure more runs before you conclude anything.
-- **Before it goes live,** measure on a staging copy or a local copy of the page with the change. After it goes live, measure the live page again.
+- **Before it goes live,** measure on a staging copy or a local copy of the page with the change. Without one: apply the change in the browser with `--override <changes.json> --ids <finding id>` on the same measuring script, into `cwv-run/after/<finding id>/`; then all front-end fixes together into `cwv-run/after/all/`. Write the change exactly as the owner will make it. With `--override` the back/forward cache is not used, so the back step says nothing then. After it goes live, measure the live page again.
 
 ## 2. Is it live?
 

@@ -18,6 +18,8 @@
 // measure its accept button with --click "<accept button>" (without --accept).
 // --click early: tap the page the moment it fires its load event (a layer the script puts there, no link under it):
 // with --accept, the visitor who said yes and goes on at once, while the tags that waited for consent start.
+// --click early@2000: the same tap at a fixed time after the navigation starts. Compare fixes with this when they move
+// the load event: a later load event moves the tap at load past the work, without less work.
 // --tap-after <ms>: after each click (not body), tap an empty spot <ms> later, as a visitor who taps on right away;
 // recorded as tapAfter. After the accept click this shows the tags that all start on consent.
 import { createRequire } from 'node:module'; import zlib from 'node:zlib'; import { summarise } from './trace-summary.mjs'; import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
@@ -84,20 +86,24 @@ try {
     const r = { run, clicks: [] }; result.runs.push(r);
     let first = true;
     for (const want of clicks) {
-      if (want === 'early') { // tap the page the moment it has loaded: what a visitor gets who goes on at once, while tags start
-        const rec = { click: 'early' }; r.clicks.push(rec);
+      const em = /^early(?:@(\d+))?$/.exec(want);
+      if (em) { // tap the page the moment it has loaded (early), or at a fixed time after the navigation starts (early@2000)
+        const at = em[1] ? +em[1] : 0; const rec = { click: want }; r.clicks.push(rec);
         await page.evaluateOnNewDocument(() => { window.__cwvEarly = true; }); await page.goto('about:blank');
         await page.tracing.start({ categories: CATS }); const w = Date.now();
-        await page.goto(url, { waitUntil: 'load', timeout: 90000 }).catch((e) => { rec.error = e.message; });
-        const ex = Math.round(W / 2), ey = Math.round(H * 0.28); rec.at = { x: ex, y: ey, afterLoadMs: 0 }; rec.loadMs = Date.now() - w;
+        if (at) { await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 }).catch((e) => { rec.error = e.message; });
+          await page.waitForFunction((ms) => performance.now() >= ms, { polling: 10, timeout: 90000 }, at).catch(() => {}); }
+        else await page.goto(url, { waitUntil: 'load', timeout: 90000 }).catch((e) => { rec.error = e.message; });
+        const ex = Math.round(W / 2), ey = Math.round(H * 0.28); rec.at = { x: ex, y: ey, ...(at ? { afterStartMs: at } : { afterLoadMs: 0 }) }; rec.loadMs = Date.now() - w;
         if (phone) await page.touchscreen.tap(ex, ey); else await page.mouse.click(ex, ey);
         await sleep(1500);
         const buf = await page.tracing.stop().catch(() => null);
         if (buf) { const f = `${tdir}/run${run}-${r.clicks.length}.json.gz`; fs.writeFileSync(f, zlib.gzipSync(buf)); rec.traceFile = f; try { rec.trace = summarise(JSON.parse(Buffer.from(buf).toString())); } catch (e) { rec.trace = { error: e.message }; } }
         const m = await page.evaluate(() => window.__inp); const top = m.ev.reduce((a, b) => (!a || b.dur > a.dur ? b : a), null);
         rec.inp = top ? Math.round(top.dur) : null; if (top) rec.parts = { inputDelay: Math.round(top.ps - top.start), processing: Math.round(top.pe - top.ps), presentation: Math.round(top.start + top.dur - top.pe) };
+        rec.loadEvent = await page.evaluate(() => Math.round(performance.getEntriesByType('navigation')[0]?.loadEventEnd || 0)).catch(() => null);
         await page.evaluateOnNewDocument(() => { window.__cwvEarly = false; }).catch(() => {});
-        console.log(run, 'early (tap at load)'.padEnd(28), 'INP', rec.inp, JSON.stringify(rec.parts || {})); continue;
+        console.log(run, (at ? `early (tap at ${at} ms)` : 'early (tap at load)').padEnd(28), 'INP', rec.inp, JSON.stringify(rec.parts || {})); continue;
       }
       const ms = await load(); if (first) { r.loadMs = ms; first = false; }
       const rec = { click: want }; r.clicks.push(rec);

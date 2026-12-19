@@ -231,3 +231,19 @@ test('all fixes together may not make a click slower: clear is worse, overlappin
   assert.ok(has(check(build((x) => two(x, [712, 704, 690]))), /all fixes together make the click "early" on home, phone worse: 136 ms/));
   assert.deepEqual(check(build((x) => two(x, [140, 120, 150]))).open, []);
 });
+
+test('when the fixes move the load event, the tap at load is no comparison: taps at a fixed time are asked for', () => {
+  const two = (x, fixedToo) => {
+    x.run.findings.push({ id: 'A', metric: 'CLS', pages: ['home'], match: 'x', cause: 'c', status: 'proposed', fix: '.x{min-height:9px}' }, { id: 'B', metric: 'CLS', pages: ['home'], match: 'y', cause: 'c', status: 'proposed', fix: '.y{min-height:9px}' },
+      { id: 'I', metric: 'INP', pages: ['home'], devices: ['phone'], match: 'early', cause: 'hydration at load', status: 'owner', question: 'Hydrate in parts?' });
+    for (const id of ['A', 'B']) x.files[`after/${id}/cls.json`] = clsFile(PAGES[0].url, 'phone');
+    for (const dev of ['phone', 'desktop']) { x.files[`after/all/cls-${dev}.json`] = clsFile(PAGES[0].url, dev); for (const n of [1, 2, 3]) x.files[`after/all/lcp-${dev}-${n}.json`] = lcpFile(PAGES[0].url, dev); }
+    const runs = (early, load) => [0, 1, 2].map((i) => ({ run: i + 1, clicks: [{ click: 'early', inp: early, loadEvent: load }, ...(fixedToo ? [{ click: 'early@1500', inp: 300 }] : []), { click: 'nav', inp: 60 }, { click: 'filter', inp: 80 }] }));
+    x.files['inp-home-phone.json'] = { url: PAGES[0].url, size: '412x823', runs: runs(540, 600) };
+    x.files['after/all/inp-phone.json'] = { url: PAGES[0].url, size: '412x823', runs: runs(30, 1400) };
+    x.files['after/all/inp-desktop.json'] = inpFile(PAGES[0].url, 'desktop');
+  };
+  const r = check(build((x) => two(x)));
+  assert.ok(has(r, /move the load event on home, phone \(600 -> 1400 ms\): the tap at load moves with it. Measure --click early@1000/));
+  assert.deepEqual(check(build((x) => two(x, true))).open, []);
+});

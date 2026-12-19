@@ -94,7 +94,7 @@ const read = (file, after) => {
   // measure-inp.mjs
   if (j.runs && j.runs[0] && 'clicks' in j.runs[0]) {
     const device = deviceOf(j.size);
-    j.runs.forEach((r, i) => (r.clicks || []).forEach((c) => { inp.push({ after, rel, type, device, run: i + 1, target: c.click, inp: c.inp, parts: c.parts });
+    j.runs.forEach((r, i) => (r.clicks || []).forEach((c) => { inp.push({ after, rel, type, device, run: i + 1, target: c.click, inp: c.inp, parts: c.parts, loadEvent: c.loadEvent });
       if (c.tapAfter) inp.push({ after, rel, type, device, run: i + 1, target: `tap ${c.tapAfter.ms} ms after ${c.click}`, tapAfter: c.click, inp: c.tapAfter.inp, parts: c.tapAfter.parts }); }));
     return;
   }
@@ -182,7 +182,7 @@ for (const type of types) {
   if (ruled('INP', type)) { table.push([type, 'INP', 'ruled out', '', '']); continue; }
   for (const device of DEVICES) {
     const xs = before(inp).filter((x) => x.type === type && x.device === device);
-    const runs = new Set(xs.map((x) => x.rel + '#' + x.run)).size; const fired = [...new Set(xs.filter((x) => typeof x.inp === 'number' && !/^(body|early)$/.test(x.target) && !isAccept(x.target) && !x.tapAfter).map((x) => x.target))];
+    const runs = new Set(xs.map((x) => x.rel + '#' + x.run)).size; const fired = [...new Set(xs.filter((x) => typeof x.inp === 'number' && !/^(body|early(@\d+)?)$/.test(x.target) && !isAccept(x.target) && !x.tapAfter).map((x) => x.target))];
     if (runs < RUNS) gap(`INP ${type} ${device}: ${runs} of ${RUNS} runs.`);
     const early = new Set(xs.filter((x) => x.target === 'early').map((x) => x.rel + '#' + x.run)).size;
     if (runs && early < RUNS) gap(`INP ${type} ${device}: ${early} of ${RUNS} runs with a tap the moment the page has loaded (--click early${consent ? ', with --accept' : ''}). A visitor who goes on at once taps while the tags start.`);
@@ -243,6 +243,9 @@ const front = findings.filter((f) => (f.status === 'proposed' || f.status === 'f
 // six runs on each side). Overlapping runs with a worse median: not known yet, so measure more.
 const worse = (b, a, factor, plus) => { b = b.filter((x) => typeof x === 'number'); a = a.filter((x) => typeof x === 'number'); if (!b.length || !a.length) return 'no';
   const mb = med(b), ma = med(a); if (ma <= mb * factor + plus) return 'no'; return Math.min(...a) > Math.max(...b) || (a.length >= 6 && b.length >= 6) ? 'yes' : 'maybe'; };
+const loadMoved = (type, device) => { const sel = (x) => x.device === device && x.type === type && x.target === 'early' && typeof x.loadEvent === 'number' && x.loadEvent > 0;
+  const lb = med(before(inp).filter(sel).map((x) => x.loadEvent)), la = med(inp.filter((x) => x.after === 'all').filter(sel).map((x) => x.loadEvent));
+  return { lb, la, moved: lb != null && la != null && Math.abs(la - lb) > Math.max(150, lb * 0.2) }; };
 const verdict = (what, b, a, unit = 'ms') => { const w = worse(b, a, ...(unit === 'ms' ? [1.2, 20] : [1, 0.01])); if (w === 'no') return;
   const show = (xs) => `${med(xs)}${unit === 'ms' ? ' ms' : ''} [${xs.filter((x) => typeof x === 'number').join(', ')}]`;
   gap(w === 'yes' ? `all fixes together make ${what} worse: ${show(b)} -> ${show(a)}. Find which fix does it (each alone, the same measurement) and what it does to the rest of the chain.`
@@ -259,7 +262,15 @@ if (front.length >= 2) {
     // every click measured before, the tap at load and the accept click included
     for (const k of new Set(aI.filter((x) => x.device === device).map((x) => x.type + '\u0000' + x.target))) { const [type, t] = k.split('\u0000');
       const bs = before(inp).filter((x) => x.device === device && x.type === type && x.target === t).map((x) => x.inp), as = aI.filter((x) => x.device === device && x.type === type && x.target === t).map((x) => x.inp);
-      if (bs.length && as.length) { notes.push(`all fixes together: INP ${type} ${device} "${t}" ${med(bs)} -> ${med(as)} ms (median).`); verdict(`the click "${t}" on ${type}, ${device}`, bs, as); } }
+      if (bs.length && as.length) { notes.push(`all fixes together: INP ${type} ${device} "${t}" ${med(bs)} -> ${med(as)} ms (median).`); if (!(t === 'early' && loadMoved(type, device).moved)) verdict(`the click "${t}" on ${type}, ${device}`, bs, as); } }
+    // A fix that moves the load event moves the tap at load with it: a later load event puts the tap past the work without
+    // less work. Then the tap at load says nothing; compare taps at a fixed time instead (--click early@<ms>).
+    for (const type of new Set(aI.map((x) => x.type))) { const { lb, la, moved } = loadMoved(type, device);
+      if (moved) { const ms = Math.round(Math.max(lb, 1000) / 500) * 500;
+        const fixed = (xs) => new Set(xs.filter((x) => x.device === device && x.type === type && /^early@\d+$/.test(x.target)).map((x) => x.target));
+        const both = [...fixed(before(inp))].filter((t) => fixed(aI).has(t));
+        notes.push(`all fixes together move the load event on ${type}, ${device}: ${lb} -> ${la} ms (median), so the tap at load is not a fair comparison.`);
+        if (!both.length) gap(`all fixes together move the load event on ${type}, ${device} (${lb} -> ${la} ms): the tap at load moves with it. Measure --click early@${ms} and early@${ms + 1000} before and with the fixes, ${RUNS} runs each.`); } }
     // CLS per phase and visit
     for (const type of new Set(aC.map((x) => x.type))) for (const ph of CLS_PHASES) for (const visit of visits) { const sel = (x) => x.device === device && x.type === type && x.phase === ph && x.visit === visit;
       const bs = before(cls).filter(sel).map((x) => x.value), as = aC.filter(sel).map((x) => x.value);

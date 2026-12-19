@@ -2,6 +2,11 @@
 
 Every round is a git tag. Each entry says what changed in the skills and why.
 
+## round-5 (v3.7.0)
+
+- **The tap at a fixed time.** `measure-inp.mjs --click early@1500` taps at 1500 ms after the navigation starts, not at the load event. Every early tap records the load event (`loadEvent`).
+- **A later load event is no fix.** When all fixes together move the load event by more than 20% (and 150 ms), the check no longer compares the tap at load and asks for taps at a fixed time, before and with the fixes. On HEMA a fix that loads the cookie tool in the head moved the load event from 600 to 1400 ms: the tap at load went from 540 to 24 ms, because it then fell after React's 400 ms start-up task. At twelve fixed moments between 0.8 and 2.45 s it was no faster than the page without fixes (median 136 vs 72 ms; the slow tap at 0.8 s in both).
+
 ## round-4 (v3.6.0)
 
 - **All fixes together, judged on every metric.** `after/all/` is now compared with the measurements before, per page type and device: the LCP of every view, every click (the tap at load and the accept click included) and the CLS of every phase and visit. Round 3 only looked at the LCP.

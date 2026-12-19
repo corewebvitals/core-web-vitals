@@ -189,3 +189,12 @@ test('the tap at load: missing or slow is open', () => {
   assert.ok(has(check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { body: 30, nav: 60, filter: 80 }); })), /INP home phone: 0 of 3 runs with a tap the moment the page has loaded/));
   assert.ok(has(check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { early: 352, body: 30, nav: 60, filter: 80 }); })), /click on "early" takes 352 ms and has no finding/));
 });
+
+test('the next page: no speculation rules, no back/forward cache or an uncacheable HTML is open until there is a finding', () => {
+  const next = (x, { spec = [], bf = true, cc = 'max-age=900' } = {}) => { for (const n of [1, 2, 3]) { const f = lcpFile(PAGES[0].url, 'phone'); f.views.first.speculation = spec; f.views.first.docs = [{ headers: { 'cache-control': cc } }]; f.back = { fromBfcache: bf, reasons: bf ? 'null' : '["unload-listener"]' }; x.files[`lcp-home-phone-${n}.json`] = f; } };
+  assert.ok(has(check(build((x) => next(x))), /LCP home phone next page: no speculation rules/));
+  assert.deepEqual(check(build((x) => next(x, { spec: [{ prerender: [] }] }))).open, []);
+  assert.ok(has(check(build((x) => next(x, { spec: [{}], bf: false }))), /did not come back from the back\/forward cache in 3 of 3 tries \(\["unload-listener"\]\)/));
+  assert.ok(has(check(build((x) => next(x, { spec: [{}], cc: 'private, no-store' }))), /"private, no-store"/));
+  assert.deepEqual(check(build((x) => { next(x, { spec: [], bf: false, cc: 'no-store' }); x.run.findings.push({ id: 'N1', metric: 'LCP', pages: ['home'], part: ['speculation', 'bfcache', 'htmlCache'], cause: 'no-store on the HTML and no rules', status: 'owner', question: 'May the HTML be cached for 5 minutes at the CDN?' }); })).open, []);
+});

@@ -30,7 +30,7 @@ A site is slow per page type, so never judge it by the home page.
 3. Measure every page type that matters, on the phone (`node scripts/measure.mjs <url> cwv-run/<name>.json slow`) and on desktop (`... fast 1440x900`). It opens a real Chrome and records the first view, a click to a next page, the back button and the repeat view.
 4. Three runs per page and device, each in its own file in `cwv-run/`. Use the middle one and give the range; a single run can be twice as fast or slow as the next.
 
-Each part of the LCP (TTFB, load delay, load time, render delay) that takes 300 ms or more and at least 15% of the LCP, in any view, gets a finding in `cwv-run/run.json` with `part`: what holds it and the fix, or why it stays. A layout shift the measurement sees goes to `fix-cls`. `node scripts/check-run.mjs cwv-run` lists what is still open.
+Each part of the LCP (TTFB, load delay, load time, render delay) that takes 300 ms or more and at least 15% of the LCP, in any view, gets a finding in `cwv-run/run.json` with `part`: what holds it and the fix, or why it stays. The next page is part of the same chain: no speculation rules, a page that does not come back from the back/forward cache, or HTML that no cache may keep, each gets a finding too (`part`: `speculation`, `bfcache`, `htmlCache`). A fix is judged in that chain: a preload does little while render-blocking JavaScript stands before the image, the first byte is slow or the next page starts from nothing. A layout shift the measurement sees goes to `fix-cls`. `node scripts/check-run.mjs cwv-run` lists what is still open.
 
 ## Find the LCP elements
 

@@ -24,7 +24,7 @@
 //   "waitingForOwner": "the question you asked, while you wait for the answer"
 // }
 // match: part of the selector of what moved (CLS) or of what was clicked (INP); for LCP give "part" instead
-// (ttfb, loadDelay, loadTime, renderDelay). status: fixed = changed and measured again (after/<id>/); proposed = the exact
+// (ttfb, loadDelay, loadTime, renderDelay; for the next page speculation, bfcache, htmlCache). status: fixed = changed and measured again (after/<id>/); proposed = the exact
 // change, not yet applied; owner = a choice for the owner, with the question; accepted = not worth a change, with the
 // reason (LCP and INP only: every layout shift gets a fix).
 import fs from 'node:fs'; import path from 'node:path';
@@ -59,7 +59,7 @@ for (const r of run.ruledOut || []) {
 }
 
 // --- read every measurement -------------------------------------------------------------------------------------------
-const cls = [], lcp = [], inp = [];
+const cls = [], lcp = [], inp = []; const nextPage = []; // { type, device, spec, bfcache, reasons, cacheControl }
 const read = (file, after) => {
   let j; try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
   const rel = path.relative(dir, file); const type = pageOf.get(norm(j.url));
@@ -71,6 +71,7 @@ const read = (file, after) => {
   if (j.runs && j.runs[0] && 'phases' in j.runs[0]) {
     const device = deviceOf(j.size); const visit = j.accepted === true ? 'consented' : j.accepted === false ? null : 'new';
     if (j.accepted === false) gap(`${rel}: the accept button was not found, so this is not a consented visit. Give the right --accept.`);
+    if (!after) j.runs.forEach((r) => { if (r.back && 'fromCache' in r.back) nextPage.push({ rel, type, device, bfcache: !!r.back.fromCache, reasons: (r.back.notRestoredReasons || []).join(',') }); });
     j.runs.forEach((r, i) => { for (const [name, ph] of Object.entries(r.phases || {})) {
       const phase = name.startsWith('click') ? 'click' : name.startsWith('back') ? 'back' : name;
       cls.push({ after, rel, type, device, visit, phase, run: i + 1, value: ph.cls, shifts: (ph.largest || []).map((s) => ({ v: s.value, els: (s.sources || []).map((x) => x.el || '') })) });
@@ -81,6 +82,8 @@ const read = (file, after) => {
   if (j.views) {
     const device = deviceOf(j.size || (j.line && j.line.screen)) || deviceOf(guessSize(file));
     for (const [view, v] of Object.entries(j.views)) if (v && v.lcp) lcp.push({ after, rel, type, device, view, lcp: v.lcp.t, parts: v.lcp.parts || {}, el: v.lcp.el });
+    const f0 = j.views.first || {}; const doc = (f0.docs || [])[0] || {};
+    if (!after) nextPage.push({ rel, type, device, spec: Array.isArray(f0.speculation) ? f0.speculation.length > 0 : null, bfcache: j.back ? !!j.back.fromBfcache : null, reasons: j.back && j.back.reasons, cacheControl: (doc.headers || {})['cache-control'] || '' });
     // A shift seen while measuring the LCP counts too: it is a shift a visitor gets (phase "load" of that view).
     for (const [view, v] of Object.entries(j.views)) if (v && v.cls >= MIN_SHIFT) cls.push({ after, rel, type, device, visit: view === 'first' ? 'new' : view, phase: `load (${view} view, LCP measurement)`, run: 1, value: v.cls,
       shifts: v.shifts ? v.shifts.map((s) => ({ v: s.value, els: s.els || [] })) : [{ v: v.cls, els: [] }] });
@@ -156,9 +159,20 @@ for (const type of types) {
       for (const part of LCP_PARTS) { const pm = med(xs.map((x) => x.parts[part]));
         if (pm >= SLOW_PART_MS && m && pm / m >= SLOW_PART_SHARE && !findings.some((f) => covers(f, 'LCP', type, device) && [].concat(f.part || []).includes(part)))
           gap(`LCP ${type} ${device} ${view} view: ${part} is ${pm} ms of ${m} ms and has no finding. Say what holds it and the fix, or why it stays.`); }
-      return `${m}`; });
-    table.push([type, 'LCP', device, 'first | repeat | internal', cells.join(' | ')]);
+      const pm = (k) => med(xs.map((x) => x.parts[k])); return `${m} (TTFB ${pm('ttfb')} · delay ${pm('loadDelay')} · load ${pm('loadTime')} · render ${pm('renderDelay')})`; });
+    table.push([type, 'LCP', device, 'first | repeat | internal: the whole chain', cells.join(' | ')]);
   }
+}
+
+// --- the next page: the chain does not end at the first view ------------------------------------------------------
+const hasPart = (type, device, part) => findings.some((f) => covers(f, 'LCP', type, device) && [].concat(f.part || []).includes(part));
+for (const type of types) for (const device of DEVICES) {
+  const xs = nextPage.filter((x) => x.type === type && x.device === device); if (!xs.length) continue;
+  const spec = xs.filter((x) => x.spec !== null && x.spec !== undefined); const bf = xs.filter((x) => x.bfcache !== null && x.bfcache !== undefined);
+  if (spec.length && spec.every((x) => !x.spec) && !hasPart(type, device, 'speculation')) gap(`LCP ${type} ${device} next page: no speculation rules, so every next page starts from nothing. Give a finding with part "speculation": the rules to add, or why not.`);
+  if (bf.some((x) => !x.bfcache) && !hasPart(type, device, 'bfcache')) gap(`LCP ${type} ${device} back button: the page did not come back from the back/forward cache in ${bf.filter((x) => !x.bfcache).length} of ${bf.length} tries (${[...new Set(bf.filter((x) => !x.bfcache).map((x) => x.reasons).filter(Boolean))].join('; ') || 'no reason given'}). Give a finding with part "bfcache".`);
+  if (xs.some((x) => /no-store|no-cache|max-age=0|private/i.test(x.cacheControl || '')) && !hasPart(type, device, 'htmlCache')) gap(`LCP ${type} ${device}: the HTML is sent with "${xs.find((x) => /no-store|no-cache|max-age=0|private/i.test(x.cacheControl || '')).cacheControl}": no CDN or browser cache for the next view, and no-store also blocks the back/forward cache. Give a finding with part "htmlCache".`);
+  table.push([type, 'next page', device, 'speculation | back/forward | HTML cache', `${spec.length ? (spec.some((x) => x.spec) ? 'yes' : 'no') : '—'} | ${bf.length ? `${bf.filter((x) => x.bfcache).length}/${bf.length}` : '—'} | ${(xs.find((x) => x.cacheControl) || {}).cacheControl || '—'}`]);
 }
 
 // --- INP -------------------------------------------------------------------------------------------------------------

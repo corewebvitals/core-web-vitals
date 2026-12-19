@@ -1,7 +1,7 @@
 {
   "name": "core-web-vitals",
   "description": "Core Web Vitals by CoreDash: measure what visitors get (CrUX, or real-user data when you have it), find the cause of slow LCP, INP and CLS in a real Chrome, fix it and prove each fix.",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "author": {
     "name": "CoreDash",
     "url": "https://coredash.app"

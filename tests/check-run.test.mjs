@@ -215,5 +215,19 @@ test('two or more front-end fixes are measured together, and together they may n
     if (allParts) for (const dev of ['phone', 'desktop']) { x.files[`after/all/cls-${dev}.json`] = clsFile(PAGES[0].url, dev); for (const n of [1, 2, 3]) x.files[`after/all/lcp-${dev}-${n}.json`] = lcpFile(PAGES[0].url, dev, allParts); } };
   assert.ok(has(check(build((x) => two(x))), /all fixes together, LCP phone: 0 of 3 runs in after\/all\//));
   assert.deepEqual(check(build((x) => two(x, { ttfb: 150, loadDelay: 50, loadTime: 120, renderDelay: 40 }))).open, []);
-  assert.ok(has(check(build((x) => two(x, { ttfb: 150, loadDelay: 250, loadTime: 120, renderDelay: 40 }))), /all fixes together make the LCP phone first view worse \(360 -> 560 ms\)/));
+  assert.ok(has(check(build((x) => two(x, { ttfb: 150, loadDelay: 250, loadTime: 120, renderDelay: 40 }))), /all fixes together make the LCP home phone first view worse: 360 ms \[[\d, ]+\] -> 560 ms/));
+});
+
+test('all fixes together may not make a click slower: clear is worse, overlapping asks for more runs', () => {
+  const two = (x, early) => {
+    x.run.findings.push({ id: 'A', metric: 'CLS', pages: ['home'], match: 'x', cause: 'c', status: 'proposed', fix: '.x{min-height:9px}' }, { id: 'B', metric: 'CLS', pages: ['home'], match: 'y', cause: 'c', status: 'proposed', fix: '.y{min-height:9px}' });
+    for (const id of ['A', 'B']) x.files[`after/${id}/cls.json`] = clsFile(PAGES[0].url, 'phone');
+    for (const dev of ['phone', 'desktop']) { x.files[`after/all/cls-${dev}.json`] = clsFile(PAGES[0].url, dev); for (const n of [1, 2, 3]) x.files[`after/all/lcp-${dev}-${n}.json`] = lcpFile(PAGES[0].url, dev); }
+    x.files['inp-home-phone.json'] = { url: PAGES[0].url, size: '412x823', runs: [136, 128, 150].map((e, i) => ({ run: i + 1, clicks: [{ click: 'early', inp: e }, { click: 'nav', inp: 60 }, { click: 'filter', inp: 80 }] })) };
+    x.files['after/all/inp-phone.json'] = { url: PAGES[0].url, size: '412x823', runs: early.map((e, i) => ({ run: i + 1, clicks: [{ click: 'early', inp: e }] })) };
+    x.files['after/all/inp-desktop.json'] = inpFile(PAGES[0].url, 'desktop');
+  };
+  assert.ok(has(check(build((x) => two(x, [712, 704, 140]))), /may make the click "early" on home, phone worse: 136 ms .* -> 704 ms .*six runs/));
+  assert.ok(has(check(build((x) => two(x, [712, 704, 690]))), /all fixes together make the click "early" on home, phone worse: 136 ms/));
+  assert.deepEqual(check(build((x) => two(x, [140, 120, 150]))).open, []);
 });

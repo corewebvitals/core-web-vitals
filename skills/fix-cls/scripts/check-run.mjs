@@ -235,18 +235,35 @@ for (const f of findings) {
     if (f.metric === 'INP' && aInp.length) { const a = med(aInp.filter((x) => matches(f, x.target)).map((x) => x.inp)); if (a >= SLOW_CLICK_MS) gap(`finding ${id}: the click still takes ${a} ms with the fix.`); }
   } else gap(`finding ${id}: status must be fixed, proposed, owner or accepted.`);
 }
-for (const id of new Set([...cls, ...lcp, ...inp].map((x) => x.after).filter(Boolean))) if (!ids.has(id)) notes.push(`after/${id}/ is named after no finding, so it proves nothing: name the folder after the finding it measures.`);
+for (const id of new Set([...cls, ...lcp, ...inp].map((x) => x.after).filter(Boolean))) if (!ids.has(id) && id !== 'all') notes.push(`after/${id}/ is named after no finding, so it proves nothing: name the folder after the finding it measures.`);
 // All front-end fixes together: the page is one chain, and fixes act on each other (a preload does little while a blocking
 // script stands before the image). Measure them together in after/all/, every metric on phone and desktop.
 const front = findings.filter((f) => (f.status === 'proposed' || f.status === 'fixed') && f.where !== 'server');
+// Worse or not, judged on the spread: medians apart by more than the margin, and the runs do not overlap (or there are
+// six runs on each side). Overlapping runs with a worse median: not known yet, so measure more.
+const worse = (b, a, factor, plus) => { b = b.filter((x) => typeof x === 'number'); a = a.filter((x) => typeof x === 'number'); if (!b.length || !a.length) return 'no';
+  const mb = med(b), ma = med(a); if (ma <= mb * factor + plus) return 'no'; return Math.min(...a) > Math.max(...b) || (a.length >= 6 && b.length >= 6) ? 'yes' : 'maybe'; };
+const verdict = (what, b, a, unit = 'ms') => { const w = worse(b, a, ...(unit === 'ms' ? [1.2, 20] : [1, 0.01])); if (w === 'no') return;
+  const show = (xs) => `${med(xs)}${unit === 'ms' ? ' ms' : ''} [${xs.filter((x) => typeof x === 'number').join(', ')}]`;
+  gap(w === 'yes' ? `all fixes together make ${what} worse: ${show(b)} -> ${show(a)}. Find which fix does it (each alone, the same measurement) and what it does to the rest of the chain.`
+    : `all fixes together may make ${what} worse: ${show(b)} -> ${show(a)}, but the runs overlap. Measure both again until each side has six runs.`); };
 if (front.length >= 2) {
   const aL = lcp.filter((x) => x.after === 'all'), aC = cls.filter((x) => x.after === 'all'), aI = inp.filter((x) => x.after === 'all');
   for (const device of DEVICES) {
     if (new Set(aL.filter((x) => x.device === device).map((x) => x.rel)).size < RUNS) gap(`all fixes together, LCP ${device}: ${new Set(aL.filter((x) => x.device === device).map((x) => x.rel)).size} of ${RUNS} runs in after/all/. Measure with --override <all changes>: the fixes act on each other.`);
     if (new Set(aC.filter((x) => x.device === device).map((x) => x.rel + '#' + x.run)).size < RUNS) gap(`all fixes together, CLS ${device}: fewer than ${RUNS} runs in after/all/.`);
     if (findings.some((f) => f.metric === 'INP' && f.where !== 'server') && new Set(aI.filter((x) => x.device === device).map((x) => x.rel + '#' + x.run)).size < RUNS) gap(`all fixes together, INP ${device}: fewer than ${RUNS} runs in after/all/.`);
-    for (const view of LCP_VIEWS) { const b = med(before(lcp).filter((x) => x.device === device && x.view === view).map((x) => x.lcp)), a = med(aL.filter((x) => x.device === device && x.view === view).map((x) => x.lcp));
-      if (b != null && a != null) { notes.push(`all fixes together: LCP ${device} ${view} view ${b} -> ${a} ms (median).`); if (a > b * 1.05) gap(`all fixes together make the LCP ${device} ${view} view worse (${b} -> ${a} ms). Find which fix does it and what it does to the chain.`); } }
+    for (const type of new Set(aL.map((x) => x.type))) for (const view of LCP_VIEWS) { const sel = (x) => x.device === device && x.type === type && x.view === view;
+      const bs = before(lcp).filter(sel).map((x) => x.lcp), as = aL.filter(sel).map((x) => x.lcp);
+      if (bs.length && as.length) { notes.push(`all fixes together: LCP ${type} ${device} ${view} view ${med(bs)} -> ${med(as)} ms (median).`); verdict(`the LCP ${type} ${device} ${view} view`, bs, as); } }
+    // every click measured before, the tap at load and the accept click included
+    for (const k of new Set(aI.filter((x) => x.device === device).map((x) => x.type + '\u0000' + x.target))) { const [type, t] = k.split('\u0000');
+      const bs = before(inp).filter((x) => x.device === device && x.type === type && x.target === t).map((x) => x.inp), as = aI.filter((x) => x.device === device && x.type === type && x.target === t).map((x) => x.inp);
+      if (bs.length && as.length) { notes.push(`all fixes together: INP ${type} ${device} "${t}" ${med(bs)} -> ${med(as)} ms (median).`); verdict(`the click "${t}" on ${type}, ${device}`, bs, as); } }
+    // CLS per phase and visit
+    for (const type of new Set(aC.map((x) => x.type))) for (const ph of CLS_PHASES) for (const visit of visits) { const sel = (x) => x.device === device && x.type === type && x.phase === ph && x.visit === visit;
+      const bs = before(cls).filter(sel).map((x) => x.value), as = aC.filter(sel).map((x) => x.value);
+      if (bs.length && as.length) verdict(`CLS ${type} ${device} ${visit === 'new' ? 'new visitor' : 'after consent'} ${ph}`, bs, as, 'cls'); }
   }
 }
 const unproven = findings.filter((f) => f.status === 'proposed' && f.where === 'server').length;

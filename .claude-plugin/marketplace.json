@@ -10,7 +10,7 @@
     {
       "name": "core-web-vitals",
       "description": "Core Web Vitals by CoreDash: measure, find the cause of slow LCP, INP and CLS in a real Chrome, fix it and prove each fix.",
-      "version": "3.5.0",
+      "version": "3.6.0",
       "source": "./",
       "category": "development",
       "homepage": "https://github.com/corewebvitals/core-web-vitals"

@@ -2,6 +2,11 @@
 
 Every round is a git tag. Each entry says what changed in the skills and why.
 
+## round-4 (v3.6.0)
+
+- **All fixes together, judged on every metric.** `after/all/` is now compared with the measurements before, per page type and device: the LCP of every view, every click (the tap at load and the accept click included) and the CLS of every phase and visit. Round 3 only looked at the LCP.
+- **Worse or not, on the spread.** Worse means the median is more than 20% and 20 ms higher (CLS: 0.01) and the runs do not overlap, or there are six runs on each side. When the median is worse but the runs overlap, the check asks for six runs on each side instead of a verdict. On Coolblue the tap at load runs from 240 to 870 ms on the same page: three runs cannot tell a fix from luck.
+
 ## round-3 (v3.5.0)
 
 - **Prove a fix before it is handed over.** The three measuring scripts take `--override <changes.json> [--ids F1]` (`overrides.mjs`): the change is made in the browser on the live page (replace a text in the HTML or a file, inject into the head or body, block a file), so a fix can be measured without access to the code. `check-run.mjs` asks for that measurement in `after/<id>/` for every front-end fix; a fix only the server can make says `"where": "server"`.

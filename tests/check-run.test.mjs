@@ -15,19 +15,20 @@ const clsFile = (url, device, accepted, shifts = {}, runs = 3) => ({ url, size: 
     return { run: i + 1, phases: { load: ph('load'), scroll: ph('scroll'), 'click nav': ph('click'), 'back (page loaded again)': ph('back') } }; }) });
 const lcpFile = (url, device, parts = { ttfb: 150, loadDelay: 50, loadTime: 120, renderDelay: 40 }) => { const t = Object.values(parts).reduce((a, b) => a + b, 0);
   return { url, line: { screen: SIZE[device] }, views: Object.fromEntries(['first', 'internal', 'repeat'].map((v) => [v, { lcp: { t, parts, el: 'img.hero' } }])) }; };
-const inpFile = (url, device, ms = { body: 30, nav: 60, filter: 80 }, runs = 3) => ({ url, size: SIZE[device], clicks: Object.keys(ms),
-  runs: Array.from({ length: runs }, (_, i) => ({ run: i + 1, clicks: Object.entries(ms).map(([click, inp]) => ({ click, inp, parts: {} })) })) });
+const inpFile = (url, device, ms = { early: 70, body: 30, nav: 60, filter: 80 }, runs = 3, tap) => ({ url, size: SIZE[device], clicks: Object.keys(ms),
+  runs: Array.from({ length: runs }, (_, i) => ({ run: i + 1, clicks: Object.entries(ms).map(([click, inp]) => ({ click, inp, parts: {}, ...(tap != null && click !== 'body' ? { tapAfter: { ms: 500, inp: tap } } : {}) })) })) });
 
 // A complete run: two page types, phone and desktop, both visits, three runs each, nothing slow, nothing shifting.
 function build(edit = (r) => r) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'check-run-'));
-  const r = { run: { site: SITE, consentBanner: true, pages: PAGES, findings: [] }, files: {} };
+  const r = { run: { site: SITE, consentBanner: true, acceptButton: '#accept', pages: PAGES, findings: [] }, files: {} };
   for (const p of PAGES) for (const dev of ['phone', 'desktop']) {
     r.files[`cls-${p.type}-${dev}-new.json`] = clsFile(p.url, dev);
     r.files[`cls-${p.type}-${dev}-consented.json`] = clsFile(p.url, dev, true);
     for (const n of [1, 2, 3]) r.files[`lcp-${p.type}-${dev}-${n}.json`] = lcpFile(p.url, dev);
     r.files[`inp-${p.type}-${dev}.json`] = inpFile(p.url, dev);
   }
+  for (const dev of ['phone', 'desktop']) r.files[`inp-accept-${dev}.json`] = inpFile(PAGES[0].url, dev, { '#accept': 90 }, 3, 60);
   edit(r);
   fs.writeFileSync(path.join(d, 'run.json'), JSON.stringify(r.run));
   for (const [f, j] of Object.entries(r.files)) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), JSON.stringify(j)); }
@@ -114,12 +115,12 @@ test('a slow LCP part without a finding is open, with one it is not', () => {
 });
 
 test('a click that never happened and too few clicks are open', () => {
-  const r = check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { body: 30, nav: 60, cta: null }); }));
+  const r = check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { early: 70, body: 30, nav: 60, cta: null }); }));
   assert.ok(has(r, /the click on "cta" never happened/)); assert.ok(has(r, /INP home phone: 1 click that really happened/));
 });
 
 test('a slow click needs a finding', () => {
-  const r = check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { body: 30, nav: 350, filter: 80 }); }));
+  const r = check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { early: 70, body: 30, nav: 350, filter: 80 }); }));
   assert.ok(has(r, /click on "nav" takes 350 ms and has no finding/));
 });
 
@@ -168,4 +169,23 @@ test('stop hook: waiting for the owner may stop', () => {
 test('the check script is the same in every skill that ships it', () => {
   const a = fs.readFileSync(CHECK, 'utf8');
   for (const s of ['fix-cls', 'fix-lcp', 'fix-inp']) assert.equal(fs.readFileSync(new URL(`../skills/${s}/scripts/check-run.mjs`, import.meta.url), 'utf8'), a, s);
+});
+
+test('the accept click: unnamed, unmeasured or slow is open', () => {
+  assert.ok(has(check(build((x) => { delete x.run.acceptButton; })), /name the accept button/));
+  assert.ok(has(check(build((x) => { delete x.files['inp-accept-desktop.json']; })), /INP accept click \(#accept\) desktop: 0 of 3/));
+  assert.ok(has(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 420 }); })), /click on "#accept" takes 420 ms and has no finding/));
+  assert.deepEqual(check(build((x) => { x.run.consentBanner = false; delete x.run.acceptButton; for (const f of Object.keys(x.files)) if (f.endsWith('-consented.json') || f.startsWith('inp-accept')) delete x.files[f]; })).open, []);
+});
+
+test('the tap right after accepting: missing or slow is open', () => {
+  assert.ok(has(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 90 }); })), /0 of 3 runs with a tap right after it/));
+  assert.ok(has(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 90 }, 3, 384); })), /click on "tap 500 ms after #accept" takes 384 ms and has no finding/));
+  assert.deepEqual(check(build((x) => { x.files['inp-accept-phone.json'] = inpFile(PAGES[0].url, 'phone', { '#accept': 90 }, 3, 384);
+    x.run.findings.push({ id: 'I1', metric: 'INP', devices: ['phone'], match: 'tap 500 ms after', cause: '9 gtag.js copies start on consent', status: 'proposed', fix: 'one Google tag with several destinations' }); })).open, []);
+});
+
+test('the tap at load: missing or slow is open', () => {
+  assert.ok(has(check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { body: 30, nav: 60, filter: 80 }); })), /INP home phone: 0 of 3 runs with a tap the moment the page has loaded/));
+  assert.ok(has(check(build((x) => { x.files['inp-home-phone.json'] = inpFile(PAGES[0].url, 'phone', { early: 352, body: 30, nav: 60, filter: 80 }); })), /click on "early" takes 352 ms and has no finding/));
 });

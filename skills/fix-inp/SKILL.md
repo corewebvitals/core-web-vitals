@@ -66,9 +66,11 @@ function awaitPaint(fn) {
 - A complicated DOM update: too many elements changed or restyled at once. Change only what changes; render a long list or a big panel in parts, or only what is in view; use HTML and CSS where they can do it (`<details>`, `popover`).
 - Re-rendering that is not needed, especially in React and Next.js: a click that renders the whole page or a large tree again for a small change.
 
-## 4. Clicks during loading: only when the data says so
+## 4. The tap at load, and clicks during loading
 
-Few visitors click before the page has loaded, so measuring early clicks mostly gives a distorted picture: you end up fixing clicks nobody makes. Look at them only when real-user data shows that many slow interactions happen during loading, for example with a load event at 12 seconds or a heavy hydration.
+The moment the page has loaded, the visitor goes on: taps, scrolls, opens the menu. That is also the moment the tags start that wait for the load event or for consent. Measure it on every page type, phone and desktop, as a visitor who said yes: `--accept "<accept button>" --click early` taps the page the instant it fires its load event. Slow there and fast at rest means the tags start all at once: give each its own idle moment (one `requestIdleCallback` per tag, not all in one), so a tap gets its turn between them, and load one copy of a library, not one per tag.
+
+Clicks before the load event are rare, so measuring them mostly gives a distorted picture: you end up fixing clicks nobody makes. Look at them only when real-user data shows that many slow interactions happen during loading, for example with a load event at 12 seconds or a heavy hydration.
 
 Then it is the order of the page, as with LCP: third parties after the load event, in `requestIdleCallback`. Never on a number of seconds, and never on the first interaction: then that first click does the work of starting them all, and becomes the slowest.
 
@@ -86,7 +88,7 @@ Then it is the order of the page, as with LCP: third parties after the load even
 5. **Leave alone:** what is fine already.
 6. **The check:** the table from `node scripts/check-run.mjs cwv-run --table`, ending in COMPLETE. Not complete: do what it lists before you write the rest.
 
-On every page type, phone and desktop: the body click and at least two elements a visitor uses, three runs. Every click of 200 ms or more gets a finding in `cwv-run/run.json` (`match`: a part of its selector). `node scripts/check-run.mjs cwv-run` lists what is still open.
+On every page type, phone and desktop: the tap at load (`--click early`), the body click and at least two elements a visitor uses, three runs. Also the accept click of the cookie banner, as a new visitor, on phone and desktop: `node scripts/measure-inp.mjs <url> cwv-run/<name>.json --new-visitor --click "<accept button>" --tap-after 500` (no `--accept`). Every new visitor makes that click, and the tags that waited for consent often all start on it: `--tap-after 500` taps the page half a second later, as a visitor who goes on right away, and shows how long that tap waits. Name the button in `acceptButton` in `run.json`. Without Puppeteer: clear the cookies, load the page, click accept and tap the page at once, with `scripts/inp-in-page.js` before and after. Every click of 200 ms or more gets a finding in `cwv-run/run.json` (`match`: a part of its selector). `node scripts/check-run.mjs cwv-run` lists what is still open.
 
 ## Keep to this
 

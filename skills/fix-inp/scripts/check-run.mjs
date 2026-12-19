@@ -15,6 +15,7 @@
 // {
 //   "site": "https://www.example.com",
 //   "consentBanner": true,                       // false when the site shows none: then only the new-visitor visit
+//   "acceptButton": "#onetrust-accept-btn-handler", // the accept button of the banner: its click is measured as INP too
 //   "pages": [{ "type": "home", "url": "https://www.example.com/" }, { "type": "product", "url": "..." }],
 //   "onePageType": "why the site has only one",  // only when it really has one
 //   "ruledOut": [{ "metric": "INP", "pages": ["home"], "source": "coredash", "basis": "what the real-user data shows" }],
@@ -88,7 +89,8 @@ const read = (file, after) => {
   // measure-inp.mjs
   if (j.runs && j.runs[0] && 'clicks' in j.runs[0]) {
     const device = deviceOf(j.size);
-    j.runs.forEach((r, i) => (r.clicks || []).forEach((c) => inp.push({ after, rel, type, device, run: i + 1, target: c.click, inp: c.inp, parts: c.parts })));
+    j.runs.forEach((r, i) => (r.clicks || []).forEach((c) => { inp.push({ after, rel, type, device, run: i + 1, target: c.click, inp: c.inp, parts: c.parts });
+      if (c.tapAfter) inp.push({ after, rel, type, device, run: i + 1, target: `tap ${c.tapAfter.ms} ms after ${c.click}`, tapAfter: c.click, inp: c.tapAfter.inp, parts: c.tapAfter.parts }); }));
     return;
   }
   // an in-page script, wrapped
@@ -118,6 +120,8 @@ const med = (a) => { const b = a.filter((x) => typeof x === 'number').sort((x, y
 const findings = Array.isArray(run.findings) ? run.findings : [];
 const covers = (f, metric, type, device) => f.metric === metric && (!f.pages || f.pages.includes(type) || f.pages.includes('all')) && (!f.devices || f.devices.includes(device));
 const matches = (f, sel) => [].concat(f.match || []).some((m) => m && (sel.includes(m) || m.includes(sel)));
+
+function isAccept(t) { return !!(run.acceptButton && t && !/^tap \d+ ms after /.test(t) && (t === run.acceptButton || t.includes(run.acceptButton) || run.acceptButton.includes(t))); }
 
 // --- CLS -------------------------------------------------------------------------------------------------------------
 const table = [];
@@ -162,13 +166,29 @@ for (const type of types) {
   if (ruled('INP', type)) { table.push([type, 'INP', 'ruled out', '', '']); continue; }
   for (const device of DEVICES) {
     const xs = before(inp).filter((x) => x.type === type && x.device === device);
-    const runs = new Set(xs.map((x) => x.rel + '#' + x.run)).size; const fired = [...new Set(xs.filter((x) => typeof x.inp === 'number' && !/^body$/.test(x.target)).map((x) => x.target))];
+    const runs = new Set(xs.map((x) => x.rel + '#' + x.run)).size; const fired = [...new Set(xs.filter((x) => typeof x.inp === 'number' && !/^(body|early)$/.test(x.target) && !isAccept(x.target) && !x.tapAfter).map((x) => x.target))];
     if (runs < RUNS) gap(`INP ${type} ${device}: ${runs} of ${RUNS} runs.`);
+    const early = new Set(xs.filter((x) => x.target === 'early').map((x) => x.rel + '#' + x.run)).size;
+    if (runs && early < RUNS) gap(`INP ${type} ${device}: ${early} of ${RUNS} runs with a tap the moment the page has loaded (--click early${consent ? ', with --accept' : ''}). A visitor who goes on at once taps while the tags start.`);
     if (runs && fired.length < 2) gap(`INP ${type} ${device}: ${fired.length} click${fired.length === 1 ? '' : 's'} that really happened, besides an empty spot. Click at least two things a visitor uses (menu, filter, add to cart, tabs).`);
     for (const t of new Set(xs.map((x) => x.target))) { const ys = xs.filter((x) => x.target === t); const m = med(ys.map((x) => x.inp));
       if (ys.every((y) => y.inp == null)) gap(`INP ${type} ${device}: the click on "${t}" never happened in ${ys.length} runs. Fix the selector or pick another element.`);
       else if (m >= SLOW_CLICK_MS && !findings.some((f) => covers(f, 'INP', type, device) && matches(f, t))) gap(`INP ${type} ${device}: click on "${t}" takes ${m} ms and has no finding.`); }
     table.push([type, 'INP', device, `${runs} runs`, [...new Set(xs.map((x) => x.target))].map((t) => `${t}: ${med(xs.filter((x) => x.target === t).map((x) => x.inp)) ?? '—'}`).join(', ')]);
+  }
+}
+
+// --- the accept click: every new visitor makes it, and tags often start all at once on it -------------------------------
+if (consent && !types.every((t) => ruled('INP', t))) {
+  if (!run.acceptButton) gap('run.json: name the accept button of the cookie banner in "acceptButton" (its CSS selector), and measure that click as a new visitor: measure-inp.mjs with --click "<it>" and without --accept, on phone and desktop.');
+  else for (const device of DEVICES) {
+    const xs = before(inp).filter((x) => x.device === device && isAccept(x.target));
+    const n = new Set(xs.map((x) => x.rel + '#' + x.run)).size; const fired = xs.filter((x) => typeof x.inp === 'number');
+    if (n < RUNS) gap(`INP accept click (${run.acceptButton}) ${device}: ${n} of ${RUNS} runs. Measure it as a new visitor: measure-inp.mjs --click "${run.acceptButton}" without --accept.`);
+    else if (!fired.length) gap(`INP accept click ${device}: the click on "${run.acceptButton}" never happened. Fix the selector.`);
+    const taps = before(inp).filter((x) => x.device === device && x.tapAfter && isAccept(x.tapAfter)); const nt = new Set(taps.map((x) => x.rel + '#' + x.run)).size;
+    if (n >= RUNS && nt < RUNS) gap(`INP accept click ${device}: ${nt} of ${RUNS} runs with a tap right after it. Add --tap-after 500: a visitor taps on right away, while the tags that waited for consent start.`);
+    table.push(['(all)', 'INP', device, 'accept click | tap 0.5 s after', `${med(xs.map((x) => x.inp)) ?? '—'} | ${med(taps.map((x) => x.inp)) ?? '—'}`]);
   }
 }
 
